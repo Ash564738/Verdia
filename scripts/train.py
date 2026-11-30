@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import logging
+import os
 import random
 import time
 from collections import defaultdict
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def configure_logging(log_path: Path, level: str) -> None:
@@ -18,6 +22,23 @@ def configure_logging(log_path: Path, level: str) -> None:
         handlers=[logging.StreamHandler(), logging.FileHandler(log_path, encoding="utf-8")],
         force=True,
     )
+
+
+def verify_manifest_checksum(manifest: Path) -> None:
+    checksum_file = PROJECT_ROOT / "data" / "manifests" / "SHA256SUMS.json"
+    if not checksum_file.is_file():
+        return
+    try:
+        relative = manifest.resolve().relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        return
+    checksums = json.loads(checksum_file.read_text(encoding="utf-8"))
+    expected = checksums.get(relative)
+    if expected is None:
+        return
+    actual = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    if actual != expected:
+        raise SystemExit(f"Manifest checksum mismatch for {relative}; do not train on a modified manifest")
 
 
 def make_model(torch, models, nn, architecture: str, class_count: int, pretrained: bool):
@@ -37,7 +58,7 @@ def make_model(torch, models, nn, architecture: str, class_count: int, pretraine
     return model
 
 
-def train(manifest: Path, output: Path, epochs: int, batch_size: int, architecture: str, image_size: int, freeze_epochs: int, log_interval: int, log_file: Path, log_level: str, max_per_class: int, resume: bool) -> None:
+def train(manifest: Path, output: Path, epochs: int, batch_size: int, architecture: str, image_size: int, freeze_epochs: int, log_interval: int, log_file: Path, log_level: str, max_per_class: int, resume: bool, class_weighting: str, patience: int, selection_metric: str) -> None:
     configure_logging(log_file, log_level)
     logger = logging.getLogger("smart-plant-care.training")
     try:
@@ -54,13 +75,35 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         raise SystemExit("log-interval must be positive")
     if max_per_class < 0:
         raise SystemExit("max-per-class cannot be negative")
+    if patience < 1:
+        raise SystemExit("patience must be at least 1")
+    verify_manifest_checksum(manifest)
+    manifest_digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
     random.seed(42)
     torch.manual_seed(42)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(42)
-    rows = list(csv.DictReader(manifest.open(encoding="utf-8", newline="")))
-    classes = sorted({row["label"] for row in rows})
+    # Test rows are discarded before class-map construction or image loading.
+    rows = [row for row in csv.DictReader(manifest.open(encoding="utf-8", newline="")) if row["split"] in {"train", "validation"}]
+    class_by_index: dict[int, str] = {}
+    for row in rows:
+        label = row.get("canonical_label") or row.get("label")
+        try:
+            class_index = int(row["class_index"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SystemExit("Manifest must include reviewed canonical_label and explicit class_index columns; regenerate it with prepare_training_data.py") from exc
+        if class_index in class_by_index and class_by_index[class_index] != label:
+            raise SystemExit(f"Manifest class_index {class_index} maps to multiple labels")
+        class_by_index[class_index] = label
+    if sorted(class_by_index) != list(range(len(class_by_index))):
+        raise SystemExit("Manifest class_index values must be unique and contiguous from zero")
+    classes = [class_by_index[index] for index in range(len(class_by_index))]
     class_to_index = {label: index for index, label in enumerate(classes)}
+    training_sample_ids = sorted(
+        "|".join((row["split"], row.get("sha256", ""), row.get("path", ""), row.get("canonical_label") or row.get("label", "")))
+        for row in rows
+    )
+    training_data_digest = hashlib.sha256("\n".join(training_sample_ids).encode("utf-8")).hexdigest()
 
     class PlantDataset(Dataset):
         def __init__(self, split: str):
@@ -68,7 +111,7 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             if max_per_class:
                 selected = []
                 for label in classes:
-                    class_rows = [row for row in self.rows if row["label"] == label]
+                    class_rows = [row for row in self.rows if (row.get("canonical_label") or row["label"]) == label]
                     random.Random(f"42:{split}:{label}").shuffle(class_rows)
                     selected.extend(class_rows[:max_per_class])
                 self.rows = selected
@@ -84,12 +127,18 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
 
         def __getitem__(self, index):
             row = self.rows[index]
-            with Image.open(row["path"]) as image:
-                return self.transform(image.convert("RGB")), class_to_index[row["label"]]
+            image_path = Path(row["path"])
+            if not image_path.is_absolute():
+                image_path = PROJECT_ROOT / image_path
+            with Image.open(image_path) as image:
+                label = row.get("canonical_label") or row["label"]
+                return self.transform(image.convert("RGB")), class_to_index[label], row.get("source", "PlantVillage-color")
 
     datasets = {split: PlantDataset(split) for split in ("train", "validation")}
     if not datasets["train"] or not datasets["validation"]:
         raise SystemExit("Manifest must contain non-empty train and validation splits")
+    if selection_metric == "validation_plantdoc_macro_f1" and not any(row.get("source") == "PlantDoc" for row in datasets["validation"].rows):
+        raise SystemExit("validation_plantdoc_macro_f1 requires PlantDoc validation rows; use prepare_domain_adaptation_data.py first")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     loaders = {
         "train": DataLoader(datasets["train"], batch_size=batch_size, shuffle=True, num_workers=0, pin_memory=device.type == "cuda"),
@@ -103,13 +152,17 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         if metadata.get("architecture") != architecture or metadata.get("classes") != classes or metadata.get("image_size") != image_size:
             raise SystemExit("Cannot resume: architecture, manifest class mapping, or image size differs from checkpoint")
+        if metadata.get("class_weighting") != class_weighting:
+            raise SystemExit("Cannot resume: checkpoint training class_weighting is missing or differs; start a new named experiment instead")
+        if metadata.get("selection_metric", "validation_macro_f1") != selection_metric:
+            raise SystemExit("Cannot resume: checkpoint selection metric differs; start a new named experiment instead")
         start_epoch = int(metadata["epoch"])
         if start_epoch >= epochs:
             raise SystemExit(f"Checkpoint already reached epoch {start_epoch}; requested total epochs is {epochs}")
         model = make_model(torch, models, nn, architecture, len(classes), pretrained=False)
         checkpoint = torch.load(state_path, map_location="cpu", weights_only=True)
         model.load_state_dict(checkpoint["state_dict"])
-        best_f1 = float(metadata.get("best_validation_macro_f1", -1.0))
+        best_f1 = float(metadata.get("best_selection_metric_value", metadata.get("best_validation_macro_f1", -1.0)))
         status_path = output.with_suffix(".training.json")
         previous = json.loads(status_path.read_text(encoding="utf-8")) if status_path.is_file() else {}
         history = list(previous.get("history", []))[:start_epoch]
@@ -130,12 +183,29 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     else:
         feature_parameters = list(model.layer1.parameters()) + list(model.layer2.parameters()) + list(model.layer3.parameters()) + list(model.layer4.parameters())
         head_parameters = list(model.fc.parameters())
+    backbone_frozen = start_epoch < freeze_epochs
     for parameter in feature_parameters:
-        parameter.requires_grad = False
-    optimizer = torch.optim.AdamW(head_parameters, lr=1e-3, weight_decay=1e-4)
-    criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+        parameter.requires_grad = not backbone_frozen
+    optimizer = torch.optim.AdamW(head_parameters if backbone_frozen else model.parameters(), lr=1e-3 if backbone_frozen else 1e-4, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="max", factor=0.5, patience=1, threshold=0.001, min_lr=1e-6)
+    train_counts = [0] * len(classes)
+    for row in datasets["train"].rows:
+        train_counts[class_to_index[row.get("canonical_label") or row["label"]]] += 1
+    if any(count == 0 for count in train_counts):
+        raise SystemExit("Every mapped class must have at least one training image")
+    if class_weighting == "sqrt_inverse":
+        max_count = max(train_counts)
+        weights = torch.tensor([(max_count / count) ** 0.5 for count in train_counts], dtype=torch.float32, device=device)
+        weights = weights / weights.mean()
+        criterion = nn.CrossEntropyLoss(weight=weights, label_smoothing=0.05)
+    else:
+        weights = None
+        criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+    logger.info("training_class_balance strategy=%s class_counts=%s class_weights=%s", class_weighting, json.dumps(dict(zip(classes, train_counts)), ensure_ascii=False), json.dumps([round(float(x), 4) for x in weights.cpu()] if weights is not None else None))
     started = time.time()
     output.parent.mkdir(parents=True, exist_ok=True)
+    epochs_without_improvement = 0
+    stopped_early = False
 
     for epoch in range(start_epoch, epochs):
         epoch_started = time.time()
@@ -143,6 +213,7 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             for parameter in feature_parameters:
                 parameter.requires_grad = True
             optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-4)
+            scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="max", factor=0.5, patience=1, threshold=0.001, min_lr=1e-6)
         record: dict[str, float | int] = {"epoch": epoch + 1, "learning_rate": optimizer.param_groups[0]["lr"]}
         for split in ("train", "validation"):
             model.train(split == "train")
@@ -150,7 +221,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             true_counts = [0] * len(classes)
             predicted_counts = [0] * len(classes)
             true_positive = [0] * len(classes)
-            for batch_index, (images, targets) in enumerate(loaders[split], start=1):
+            source_predictions: dict[str, list[tuple[int, int]]] = defaultdict(list)
+            for batch_index, (images, targets, sources) in enumerate(loaders[split], start=1):
                 images, targets = images.to(device), targets.to(device)
                 if split == "train":
                     optimizer.zero_grad(set_to_none=True)
@@ -161,6 +233,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                         loss.backward()
                         optimizer.step()
                 predictions = logits.argmax(1)
+                for source, target, prediction in zip(sources, targets.detach().cpu().tolist(), predictions.detach().cpu().tolist()):
+                    source_predictions[source].append((target, prediction))
                 loss_sum += float(loss.detach()) * targets.size(0)
                 correct += int((predictions == targets).sum())
                 total += targets.size(0)
@@ -182,6 +256,17 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             record[f"{split}_loss"] = loss_sum / max(total, 1)
             record[f"{split}_accuracy"] = correct / max(total, 1)
             record[f"{split}_macro_f1"] = sum(f1s) / len(f1s)
+            for source, pairs in source_predictions.items():
+                present = [i for i, support in enumerate([sum(t == i for t, _ in pairs) for i in range(len(classes))]) if support]
+                source_f1 = []
+                for class_index in present:
+                    tp = sum(t == class_index and p == class_index for t, p in pairs)
+                    support = sum(t == class_index for t, _ in pairs)
+                    predicted_count = sum(p == class_index for _, p in pairs)
+                    precision = tp / predicted_count if predicted_count else 0.0
+                    recall = tp / support if support else 0.0
+                    source_f1.append(2 * precision * recall / (precision + recall) if precision + recall else 0.0)
+                record[f"{split}_{source.lower().replace('-', '_')}_macro_f1"] = sum(source_f1) / len(source_f1) if source_f1 else 0.0
         history.append(record)
         logger.info("epoch_completed metrics=%s", json.dumps(record, ensure_ascii=False))
         # Preserve completed work if a long CPU run is interrupted before the
@@ -197,40 +282,86 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             "seconds_this_resume": round(time.time() - started, 2),
             "resumed_from_epoch": start_epoch,
         }, indent=2), encoding="utf-8")
-        val_f1 = float(record["validation_macro_f1"])
+        if selection_metric not in record:
+            raise SystemExit(f"Selection metric {selection_metric!r} is not present in this validation split; available: {[key for key in record if key.startswith('validation_') and key.endswith('_macro_f1')]}")
+        val_f1 = float(record[selection_metric])
+        scheduler.step(val_f1)
         if val_f1 > best_f1:
             best_f1 = val_f1
+            epochs_without_improvement = 0
             model.cpu().eval()
-            torch.jit.script(model).save(str(output))
-            torch.save({"architecture": architecture, "state_dict": model.state_dict()}, output.with_suffix(".pth"))
+            scripted_tmp = output.with_suffix(".pt.tmp")
+            state_tmp = output.with_suffix(".pth.tmp")
+            torch.jit.script(model).save(str(scripted_tmp))
+            torch.save({"architecture": architecture, "state_dict": model.state_dict()}, state_tmp)
+            os.replace(scripted_tmp, output)
+            state_path = output.with_suffix(".pth")
+            os.replace(state_tmp, state_path)
+            checkpoint_digest = hashlib.sha256(state_path.read_bytes()).hexdigest()
             model.to(device)
             output.with_suffix(".labels.txt").write_text("\n".join(classes) + "\n", encoding="utf-8")
+            class_to_index_payload = {label: index for index, label in enumerate(classes)}
+            index_to_class_payload = {str(index): label for index, label in enumerate(classes)}
+            registry_path = Path(__file__).parents[1] / "data" / "registry" / "canonical_classes.csv"
+            try:
+                with registry_path.open(encoding="utf-8-sig", newline="") as registry_stream:
+                    registry_rows = csv.DictReader(registry_stream)
+                    canonical_by_label = {item["model_label"]: item["canonical_class_id"] for item in registry_rows}
+                canonical_classes = {label: canonical_by_label[label] for label in classes if label in canonical_by_label}
+            except (OSError, KeyError, TypeError, ValueError):
+                canonical_classes = {}
+            output.with_suffix(".class_to_idx.json").write_text(json.dumps(class_to_index_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            output.with_suffix(".idx_to_class.json").write_text(json.dumps(index_to_class_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            output.with_suffix(".class_to_canonical.json").write_text(json.dumps(canonical_classes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             output.with_suffix(".metadata.json").write_text(json.dumps({
-                "architecture": architecture, "classes": classes, "image_size": image_size,
+                "architecture": architecture, "version": f"1.0.0+{checkpoint_digest[:12]}",
+                "checkpoint_sha256": checkpoint_digest,
+                "manifest_sha256": manifest_digest,
+                "training_data_sha256": training_data_digest,
+                "classes": classes, "image_size": image_size,
+                "canonical_classes": canonical_classes, "registry_version": "plant-disease-v1",
+                "class_to_idx": class_to_index_payload,
                 "gradcam_layer": {"efficientnet_b0": "features.8", "mobilenet_v3_small": "features.12", "resnet18": "layer4"}[architecture],
                 "normalization": {"mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225]},
-                "pretrained": True, "best_validation_macro_f1": best_f1,
+                "pretrained": True, "best_validation_macro_f1": float(record["validation_macro_f1"]),
+                "best_selection_metric_value": best_f1,
                 "epoch": epoch + 1, "seed": 42, "manifest": str(manifest.resolve()),
                 "max_per_class": max_per_class,
+                "class_weighting": class_weighting,
+                "selection_metric": selection_metric,
+                "freeze_epochs": freeze_epochs,
+                "scheduler": "ReduceLROnPlateau(mode=max, factor=0.5, patience=1, threshold=0.001)",
+                "early_stopping_patience": patience,
                 "train_images": len(datasets["train"]),
                 "validation_images": len(datasets["validation"]),
             }, indent=2), encoding="utf-8")
+        else:
+            epochs_without_improvement += 1
+        if epochs_without_improvement >= patience:
+            stopped_early = True
+            logger.info("early_stopping_triggered epoch=%s best_validation_macro_f1=%.6f patience=%s", epoch + 1, best_f1, patience)
+            break
     output.with_suffix(".training.json").write_text(json.dumps({
         "history": history,
         "completed_epochs": len(history),
         "requested_epochs": epochs,
         "complete": True,
         "max_per_class": max_per_class,
+        "class_weighting": class_weighting,
         "train_images": len(datasets["train"]),
         "validation_images": len(datasets["validation"]),
         "seconds": round(time.time() - started, 2),
         "resumed_from_epoch": start_epoch,
+        "stopped_early": stopped_early,
+        "stop_reason": "validation_macro_f1_patience" if stopped_early else "requested_epochs_completed",
+        "manifest_sha256": manifest_digest,
+        "training_data_sha256": training_data_digest,
     }, indent=2), encoding="utf-8")
-    logger.info("training_completed best_validation_macro_f1=%.6f checkpoint=%s log=%s", best_f1, output.resolve(), log_file.resolve())
+    logger.info("training_completed selection_metric=%s best_metric=%.6f checkpoint=%s log=%s", selection_metric, best_f1, output.resolve(), log_file.resolve())
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Train a transfer learning classifier; choose checkpoints on validation macro-F1.")
+    parser = argparse.ArgumentParser(description="Train a transfer learning classifier; choose checkpoints on a declared validation macro-F1 metric.")
     parser.add_argument("--manifest", type=Path, required=True, help="CSV produced by prepare_training_data.py")
     parser.add_argument("--output", type=Path, default=Path("models/plant_health.pt"))
     parser.add_argument("--epochs", type=int, default=8)
@@ -243,5 +374,8 @@ if __name__ == "__main__":
     parser.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING"], default="INFO")
     parser.add_argument("--max-per-class", type=int, default=0, help="Deterministic per-class cap on train/validation for smoke runs; 0 means use all rows")
     parser.add_argument("--resume", action="store_true", help="Resume weights and epoch count from the existing output checkpoint")
+    parser.add_argument("--class-weighting", choices=["sqrt_inverse", "none"], default="sqrt_inverse", help="Use gentle inverse-square-root weights from train class counts")
+    parser.add_argument("--patience", type=int, default=4, help="Early-stop after this many epochs without validation Macro-F1 improvement")
+    parser.add_argument("--selection-metric", choices=["validation_macro_f1", "validation_plantdoc_macro_f1"], default="validation_macro_f1", help="Use PlantDoc validation Macro-F1 for domain adaptation; never select on test metrics")
     args = parser.parse_args()
-    train(args.manifest, args.output, args.epochs, args.batch_size, args.architecture, args.image_size, args.freeze_epochs, args.log_interval, args.log_file, args.log_level, args.max_per_class, args.resume)
+    train(args.manifest, args.output, args.epochs, args.batch_size, args.architecture, args.image_size, args.freeze_epochs, args.log_interval, args.log_file, args.log_level, args.max_per_class, args.resume, args.class_weighting, args.patience, args.selection_metric)

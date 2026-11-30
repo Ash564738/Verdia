@@ -3,3 +3,8 @@ __pycache__
 .venv
 tests
 *.pyc
+data/*
+!data/registry/
+data/registry/*
+!data/registry/*.csv
+!data/registry/*.json

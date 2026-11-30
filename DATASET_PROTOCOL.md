@@ -1,37 +1,27 @@
-# Dataset Protocol
+# Dataset protocol
 
-## Source policy
+## Source roles
 
-| Dataset | Role | Source/version | Local path | License recorded from source |
-|---|---|---|---|---|
-| PlantVillage Color | Primary 38-class training source and in-domain test | Git commit `7f7ecc7e1eaca78107e3affe7cb5abd9427e139a`; official split lists pinned to Hugging Face revision `9e97599868962bd0079b8db4b7f1efa9185fa1e7` | `data/plantvillage/raw/color` | CC BY-SA 3.0 in dataset card |
-| PlantDoc | Cross-domain test; train portion reserved for a separate adaptation experiment | Git commit `5467f6012d78d1c446145d5f582da6096f852ae8` | `data/plantdoc/{train,test}` | CC BY 4.0 repository license |
-| Cassava | OOD unknown-crop evaluation; must not be mapped into the 38 known classes | Not downloaded; source/access needs resolution | `data/cassava` (planned) | To verify before use |
-| Rice | Optional OOD dataset | Not selected/downloaded | — | To verify before use |
+- PlantVillage Color is the known-class training source. Preserve the pinned 43,596/10,709 official split. Validation is carved only from official train by the best available leaf/source group key.
+- PlantDoc official train can supplement known classes only when mapping is exact/verified and duplicate review passes. Ambiguous rows are never supervised labels.
+- PlantDoc official test is a separate cross-domain set. Its legacy metrics have already been inspected; it is exploratory for this project and must not select models, labels, thresholds, or hyperparameters.
+- Website uploads are private inference data in Supabase Storage. They never enter training or evaluation automatically.
+- Formal real-world accuracy requires a new, independently ground-truthed, locked field set. `data/field_test_locked/` currently has no images.
 
-Source licenses are recorded as metadata and must be checked against upstream terms before redistribution. PlantDoc repository README states 2,598 examples; the current pinned checkout has 2,582 train/test images plus one root-level unclassified image. This discrepancy is disclosed rather than silently filled.
+## Project manifests
 
-## Image audit policy
+`data/manifests/` contains source and experiment CSVs. `final_train.csv`, `final_validation.csv`, and `final_test_internal.csv` define the current PlantVillage-only baseline. `experiment_v1_manifest.csv` is the trainer input with split rows; the trainer drops test rows before class-map construction and image loading. `final_test_external.csv` contains PlantDoc test rows and mapping/exclusion metadata; do not use it for model selection. SHA-256 entries are in `data/manifests/SHA256SUMS.json`.
 
-1. Inventory original files and source revision before preprocessing.
-2. Decode each image with Pillow; record dimensions and original mode; convert to RGB only in a derived pipeline, never overwrite source files.
-3. Compute SHA-256 for exact duplicate checks. Compute perceptual hashes for near-duplicate candidates. Candidate distance is an audit heuristic and requires visual/manual review.
-4. Compare duplicates across datasets and splits. Do not silently delete, relabel, or move any image.
-5. Record source/license, quality state, exclusion reason, original label, canonical label and split in a manifest.
-6. Keep PlantVillage RGB as the sole primary configuration. Do not count grayscale or segmented renderings of a leaf as independent samples.
+Source images remain in existing raw directories to avoid duplicate storage. `data/raw/.../README.md` documents aliases. `data/processed/experiment_v1/<split>/manifest.csv` provides the expected manifest-driven split layout; it does not copy or augment images.
 
-## Split protocol (planned; not executed in Phase 1)
+## Leakage controls
 
-- Preserve the pinned official PlantVillage Color leaf-grouped train/test split: 43,596 train and 10,709 test.
-- Carve validation only from official train with group-aware stratification after verified leaf-group IDs and duplicate findings are available. No official test use for model selection.
-- PlantDoc official test remains untouched for cross-domain evaluation. Its train data may only enter the separate domain-adaptation experiment after its independent validation subset is defined.
-- Unknown crop/disease OOD calibration and OOD test sets must be disjoint. OOD test cannot select thresholds.
-- Every split must have assertions for image coverage, group disjointness, exact/near duplicate leakage, and label counts before training is permitted.
+- Keep color RGB as the PlantVillage view; do not add gray/segmented derivatives as independent leaves.
+- Verify content, decode and convert to RGB at load time, retain SHA-256/pHash/source version/license.
+- Group by source leaf ID when available; disclose fallback identifiers.
+- Exclude official-test overlaps and exact train copies. Review near-duplicate candidates before claiming an independent experiment.
+- Train, validation, internal test, external test, and field inference are different flows.
 
-## Manifest contract
+## Frozen checkpoint
 
-The target manifest columns are `image_id,image_path,dataset,source_version,original_label,canonical_label,plant,disease,class_index,group_id,sha256,perceptual_hash,split,license,quality_status,exclude_reason`. Missing values remain explicit; class indices must come from a reviewed mapping file, never folder order or alphabetical order. Phase 1 manifests may leave canonical labels, class index, group ID, or pHash unset until the corresponding checks are completed.
-
-## Phase gate
-
-No training starts until Phase 1 audit evidence is reviewed and Phase 2 mapping/split integrity checks pass. The user must explicitly approve moving to Phase 2.
+The current EfficientNet-B0 checkpoint is the historical PlantVillage-only run: 38,940 train, 4,338 validation, 8 completed epochs, validation Macro-F1 0.9527. It used unweighted cross-entropy. The checkpoint was restored from the repository commit after its working-tree files were found missing; weights were not retrained or changed.

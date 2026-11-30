@@ -1,0 +1,13 @@
+{
+  "dataset": "PlantVillage official test",
+  "split": "test_internal_plantvillage",
+  "samples": 10709,
+  "accuracy": 0.96,
+  "macro_f1": 0.951,
+  "top3_accuracy": 0.9948,
+  "expected_calibration_error_15_bins": 0.0815,
+  "provenance": "Aggregate metrics recovered from the previously recorded frozen-checkpoint evaluation in project history. The detailed per-class evaluation JSON is absent from this checkout; these metrics were not recomputed because this test set has already been inspected.",
+  "test_set_previously_inspected": true,
+  "tuning_on_test": false,
+  "detailed_confusion_matrix_available": false
+}

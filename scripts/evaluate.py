@@ -5,6 +5,8 @@ import csv
 import json
 from pathlib import Path
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a frozen checkpoint on a named held-out split.")
@@ -43,7 +45,10 @@ def main() -> None:
 
         def __getitem__(self, index):
             row = rows[index]
-            with Image.open(row["path"]) as image:
+            image_path = Path(row["path"])
+            if not image_path.is_absolute():
+                image_path = PROJECT_ROOT / image_path
+            with Image.open(image_path) as image:
                 return transform(image.convert("RGB")), class_to_index[row["label"]]
 
     model = torch.jit.load(str(args.checkpoint), map_location="cpu").eval()

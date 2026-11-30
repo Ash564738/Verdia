@@ -1,0 +1,592 @@
+version: 1
+class_index_source: PlantVillage taxonomy order stored in the frozen checkpoint metadata
+mappings:
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Apple___Apple_scab
+  canonical_label: Apple___Apple_scab
+  plant_species: Apple
+  disease_name: Apple scab
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 0
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Apple___Black_rot
+  canonical_label: Apple___Black_rot
+  plant_species: Apple
+  disease_name: Black rot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 1
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Apple___Cedar_apple_rust
+  canonical_label: Apple___Cedar_apple_rust
+  plant_species: Apple
+  disease_name: Cedar apple rust
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 2
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Apple___healthy
+  canonical_label: Apple___healthy
+  plant_species: Apple
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 3
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Blueberry___healthy
+  canonical_label: Blueberry___healthy
+  plant_species: Blueberry
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 4
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Cherry_(including_sour)___Powdery_mildew
+  canonical_label: Cherry_(including_sour)___Powdery_mildew
+  plant_species: Cherry
+  disease_name: Powdery mildew
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 5
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Cherry_(including_sour)___healthy
+  canonical_label: Cherry_(including_sour)___healthy
+  plant_species: Cherry
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 6
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot
+  canonical_label: Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot
+  plant_species: Corn
+  disease_name: Cercospora leaf spot Gray leaf spot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 7
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Corn_(maize)___Common_rust_
+  canonical_label: Corn_(maize)___Common_rust_
+  plant_species: Corn
+  disease_name: Common rust
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 8
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Corn_(maize)___Northern_Leaf_Blight
+  canonical_label: Corn_(maize)___Northern_Leaf_Blight
+  plant_species: Corn
+  disease_name: Northern Leaf Blight
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 9
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Corn_(maize)___healthy
+  canonical_label: Corn_(maize)___healthy
+  plant_species: Corn
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 10
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Grape___Black_rot
+  canonical_label: Grape___Black_rot
+  plant_species: Grape
+  disease_name: Black rot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 11
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Grape___Esca_(Black_Measles)
+  canonical_label: Grape___Esca_(Black_Measles)
+  plant_species: Grape
+  disease_name: Esca (Black Measles)
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 12
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Grape___Leaf_blight_(Isariopsis_Leaf_Spot)
+  canonical_label: Grape___Leaf_blight_(Isariopsis_Leaf_Spot)
+  plant_species: Grape
+  disease_name: Leaf blight (Isariopsis Leaf Spot)
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 13
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Grape___healthy
+  canonical_label: Grape___healthy
+  plant_species: Grape
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 14
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Orange___Haunglongbing_(Citrus_greening)
+  canonical_label: Orange___Haunglongbing_(Citrus_greening)
+  plant_species: Orange
+  disease_name: Haunglongbing (Citrus greening)
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 15
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Peach___Bacterial_spot
+  canonical_label: Peach___Bacterial_spot
+  plant_species: Peach
+  disease_name: Bacterial spot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 16
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Peach___healthy
+  canonical_label: Peach___healthy
+  plant_species: Peach
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 17
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Pepper,_bell___Bacterial_spot
+  canonical_label: Pepper,_bell___Bacterial_spot
+  plant_species: Bell pepper
+  disease_name: Bacterial spot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 18
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Pepper,_bell___healthy
+  canonical_label: Pepper,_bell___healthy
+  plant_species: Bell pepper
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 19
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Potato___Early_blight
+  canonical_label: Potato___Early_blight
+  plant_species: Potato
+  disease_name: Early blight
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 20
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Potato___Late_blight
+  canonical_label: Potato___Late_blight
+  plant_species: Potato
+  disease_name: Late blight
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 21
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Potato___healthy
+  canonical_label: Potato___healthy
+  plant_species: Potato
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 22
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Raspberry___healthy
+  canonical_label: Raspberry___healthy
+  plant_species: Raspberry
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 23
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Soybean___healthy
+  canonical_label: Soybean___healthy
+  plant_species: Soybean
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 24
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Squash___Powdery_mildew
+  canonical_label: Squash___Powdery_mildew
+  plant_species: Squash
+  disease_name: Powdery mildew
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 25
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Strawberry___Leaf_scorch
+  canonical_label: Strawberry___Leaf_scorch
+  plant_species: Strawberry
+  disease_name: Leaf scorch
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 26
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Strawberry___healthy
+  canonical_label: Strawberry___healthy
+  plant_species: Strawberry
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 27
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Bacterial_spot
+  canonical_label: Tomato___Bacterial_spot
+  plant_species: Tomato
+  disease_name: Bacterial spot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 28
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Early_blight
+  canonical_label: Tomato___Early_blight
+  plant_species: Tomato
+  disease_name: Early blight
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 29
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Late_blight
+  canonical_label: Tomato___Late_blight
+  plant_species: Tomato
+  disease_name: Late blight
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 30
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Leaf_Mold
+  canonical_label: Tomato___Leaf_Mold
+  plant_species: Tomato
+  disease_name: Leaf Mold
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 31
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Septoria_leaf_spot
+  canonical_label: Tomato___Septoria_leaf_spot
+  plant_species: Tomato
+  disease_name: Septoria leaf spot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 32
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Spider_mites Two-spotted_spider_mite
+  canonical_label: Tomato___Spider_mites Two-spotted_spider_mite
+  plant_species: Tomato
+  disease_name: Spider mites Two-spotted spider mite
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 33
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Target_Spot
+  canonical_label: Tomato___Target_Spot
+  plant_species: Tomato
+  disease_name: Target Spot
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 34
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Tomato_Yellow_Leaf_Curl_Virus
+  canonical_label: Tomato___Tomato_Yellow_Leaf_Curl_Virus
+  plant_species: Tomato
+  disease_name: Tomato Yellow Leaf Curl Virus
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 35
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___Tomato_mosaic_virus
+  canonical_label: Tomato___Tomato_mosaic_virus
+  plant_species: Tomato
+  disease_name: Tomato mosaic virus
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 36
+- dataset_name: PlantVillage Color
+  source_version: 7f7ecc7e1eaca78107e3affe7cb5abd9427e139a
+  original_label: Tomato___healthy
+  canonical_label: Tomato___healthy
+  plant_species: Tomato
+  disease_name: healthy
+  mapping_status: exact
+  mapping_reason: Canonical class is preserved exactly from the PlantVillage Color label taxonomy.
+  class_index: 37
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Apple Scab Leaf
+  canonical_label: Apple___Apple_scab
+  plant_species: Apple
+  disease_name: Apple scab
+  mapping_status: exact
+  mapping_reason: Scab is the explicit disease in both labels.
+  class_index: 0
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Apple leaf
+  canonical_label: ''
+  plant_species: Apple
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Healthy vs disease is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Apple rust leaf
+  canonical_label: ''
+  plant_species: Apple
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Rust subtype is not specified; do not assume Cedar apple rust.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Bell_pepper leaf
+  canonical_label: ''
+  plant_species: Bell pepper
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Healthy vs disease is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Bell_pepper leaf spot
+  canonical_label: ''
+  plant_species: Bell pepper
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Leaf spot is not specific enough to assert bacterial spot.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Blueberry leaf
+  canonical_label: ''
+  plant_species: Blueberry
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Healthy vs disease is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Cherry leaf
+  canonical_label: ''
+  plant_species: Cherry
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Healthy vs powdery mildew is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Corn Gray leaf spot
+  canonical_label: Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot
+  plant_species: Corn
+  disease_name: Cercospora leaf spot Gray leaf spot
+  mapping_status: verified
+  mapping_reason: Corn gray leaf spot is the common name represented by this PlantVillage class.
+  class_index: 7
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Corn leaf blight
+  canonical_label: ''
+  plant_species: Corn
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Blight does not identify Northern Leaf Blight specifically.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Corn rust leaf
+  canonical_label: ''
+  plant_species: Corn
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Rust subtype is not specified; do not assume common rust.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Peach leaf
+  canonical_label: ''
+  plant_species: Peach
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Healthy vs bacterial spot is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Potato leaf early blight
+  canonical_label: Potato___Early_blight
+  plant_species: Potato
+  disease_name: Early blight
+  mapping_status: exact
+  mapping_reason: Same crop and explicit Early blight disease.
+  class_index: 20
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Potato leaf late blight
+  canonical_label: Potato___Late_blight
+  plant_species: Potato
+  disease_name: Late blight
+  mapping_status: exact
+  mapping_reason: Same crop and explicit Late blight disease.
+  class_index: 21
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Raspberry leaf
+  canonical_label: ''
+  plant_species: Raspberry
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: No explicit health or disease annotation.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Soyabean leaf
+  canonical_label: ''
+  plant_species: Soybean
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: No explicit health or disease annotation.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Squash Powdery mildew leaf
+  canonical_label: Squash___Powdery_mildew
+  plant_species: Squash
+  disease_name: Powdery mildew
+  mapping_status: exact
+  mapping_reason: Same crop and explicit Powdery mildew disease.
+  class_index: 25
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Strawberry leaf
+  canonical_label: ''
+  plant_species: Strawberry
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Healthy vs leaf scorch is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato Early blight leaf
+  canonical_label: Tomato___Early_blight
+  plant_species: Tomato
+  disease_name: Early blight
+  mapping_status: exact
+  mapping_reason: Same crop and explicit Early blight disease.
+  class_index: 29
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato Septoria leaf spot
+  canonical_label: Tomato___Septoria_leaf_spot
+  plant_species: Tomato
+  disease_name: Septoria leaf spot
+  mapping_status: exact
+  mapping_reason: Same crop and explicit Septoria leaf spot.
+  class_index: 32
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato leaf
+  canonical_label: ''
+  plant_species: Tomato
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: The specific disease or healthy state is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato leaf bacterial spot
+  canonical_label: Tomato___Bacterial_spot
+  plant_species: Tomato
+  disease_name: Bacterial spot
+  mapping_status: exact
+  mapping_reason: Same crop and explicit bacterial spot disease.
+  class_index: 28
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato leaf late blight
+  canonical_label: Tomato___Late_blight
+  plant_species: Tomato
+  disease_name: Late blight
+  mapping_status: exact
+  mapping_reason: Same crop and explicit Late blight disease.
+  class_index: 30
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato leaf mosaic virus
+  canonical_label: Tomato___Tomato_mosaic_virus
+  plant_species: Tomato
+  disease_name: Tomato mosaic virus
+  mapping_status: exact
+  mapping_reason: Same crop and explicit mosaic virus disease.
+  class_index: 36
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato leaf yellow virus
+  canonical_label: Tomato___Tomato_Yellow_Leaf_Curl_Virus
+  plant_species: Tomato
+  disease_name: Tomato Yellow Leaf Curl Virus
+  mapping_status: verified
+  mapping_reason: The PlantDoc class refers to tomato yellow leaf curl virus; verify against original annotations
+    before publication.
+  class_index: 35
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato mold leaf
+  canonical_label: Tomato___Leaf_Mold
+  plant_species: Tomato
+  disease_name: Leaf Mold
+  mapping_status: exact
+  mapping_reason: Same crop and explicit leaf mold disease.
+  class_index: 31
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: Tomato two spotted spider mites leaf
+  canonical_label: Tomato___Spider_mites Two-spotted_spider_mite
+  plant_species: Tomato
+  disease_name: Spider mites Two-spotted spider mite
+  mapping_status: exact
+  mapping_reason: Same crop and explicit two-spotted spider mite pest class.
+  class_index: 33
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: grape leaf
+  canonical_label: ''
+  plant_species: Grape
+  disease_name: ''
+  mapping_status: ambiguous
+  mapping_reason: Healthy vs disease is not stated.
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: grape leaf black rot
+  canonical_label: Grape___Black_rot
+  plant_species: Grape
+  disease_name: Black rot
+  mapping_status: exact
+  mapping_reason: Same crop and explicit Black rot disease; source folder uses lowercase initial letter.
+  class_index: 11
+- dataset_name: PlantDoc
+  source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
+  original_label: unclassified
+  canonical_label: ''
+  plant_species: ''
+  disease_name: ''
+  mapping_status: unmapped
+  mapping_reason: Image is outside a named class folder and has no usable label.

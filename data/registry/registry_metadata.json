@@ -1,0 +1,6 @@
+{
+  "registry_version": "plant-disease-v1",
+  "source_model_metadata": "models/plant_health.metadata.json",
+  "class_count": 38,
+  "class_to_idx_sha256": "27ae10db737b7da5596dbdbcc62effa006fb3b1d60ae0cd7d6bead2348b172e8"
+}

@@ -31,9 +31,11 @@ from app.services.storage import (
     delete_private_image,
     local_image_path,
     presigned_image_url,
+    read_private_image,
     save_private_image,
     storage_configuration_errors,
 )
+from app.taxonomy import annotate_disease_record, supported_plants, taxonomy
 from app.storage import DATABASE_URL, connection, decode_json, init_db, row_dict
 
 
@@ -105,22 +107,7 @@ class PlantRequest(BaseModel):
     image_path: str | None = None
 
 
-SUPPORTED_PLANT_SPECIES = [
-    {"id": "Apple", "name": "Táo", "name_en": "Apple"},
-    {"id": "Bell pepper", "name": "Ớt chuông", "name_en": "Bell pepper"},
-    {"id": "Blueberry", "name": "Việt quất", "name_en": "Blueberry"},
-    {"id": "Cherry", "name": "Anh đào", "name_en": "Cherry"},
-    {"id": "Corn", "name": "Ngô", "name_en": "Corn"},
-    {"id": "Grape", "name": "Nho", "name_en": "Grape"},
-    {"id": "Orange", "name": "Cam", "name_en": "Orange"},
-    {"id": "Peach", "name": "Đào", "name_en": "Peach"},
-    {"id": "Potato", "name": "Khoai tây", "name_en": "Potato"},
-    {"id": "Raspberry", "name": "Mâm xôi", "name_en": "Raspberry"},
-    {"id": "Soybean", "name": "Đậu nành", "name_en": "Soybean"},
-    {"id": "Squash", "name": "Bí", "name_en": "Squash"},
-    {"id": "Strawberry", "name": "Dâu tây", "name_en": "Strawberry"},
-    {"id": "Tomato", "name": "Cà chua", "name_en": "Tomato"},
-]
+SUPPORTED_PLANT_SPECIES = supported_plants()
 
 
 class CareRequest(BaseModel):
@@ -250,7 +237,13 @@ async def rate_limit(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID", "").strip()[:100] or getattr(request.state, "request_id", "") or str(uuid.uuid4())
     request.state.request_id = request_id
     path = request.url.path
-    protected = path.startswith("/api/v1/auth/login") or path.startswith("/api/v1/auth/register") or "diagnoses/predict" in path or path.endswith("/api/v1/diagnose")
+    is_diagnosis_upload = request.method == "POST" and path in {
+        "/api/v1/diagnose", "/api/v1/diagnoses", "/api/v1/diagnoses/predict",
+    }
+    protected = (
+        path in {"/api/v1/auth/login", "/api/v1/auth/register"}
+        or is_diagnosis_upload
+    )
     if protected:
         client = request.client.host if request.client else "unknown"
         key = f"{client}:{path}"
@@ -302,6 +295,44 @@ def audit(db: Any, actor_id: str, action: str, target_type: str, target_id: str 
         "INSERT INTO audit_logs (id,actor_id,action,target_type,target_id,details,created_at) VALUES (?,?,?,?,?,?,?)",
         (str(uuid.uuid4()), actor_id, action, target_type, target_id, __import__("json").dumps(details or {}), now()),
     )
+
+
+def diagnosis_history_payload(row: dict[str, Any]) -> dict[str, Any]:
+    classes = taxonomy()
+    class_item = classes["class_by_id"].get(row.get("canonical_class_id") or "")
+    top_predictions = row.get("top_predictions", [])
+    if isinstance(top_predictions, str):
+        top_predictions = decode_json(top_predictions)
+    if class_item:
+        model_label = class_item["model_label"]
+        crop_name, disease_name = DiagnosisService._split_label(model_label)
+        plant_record = classes["plant_by_id"].get(class_item["plant_id"], {})
+        plant_vi = next((item["name"] for item in SUPPORTED_PLANT_SPECIES if item["plant_id"] == class_item["plant_id"]), crop_name)
+    else:
+        crop_name, disease_name = row.get("plant", "Unknown"), row.get("disease_code", "Uncertain")
+        plant_record, plant_vi = {}, crop_name
+    if row.get("status") in {"uncertain", "unknown_disease", "unsupported_crop"}:
+        disease_name = "Chưa xác định"
+    return {
+        "id": row["id"], "diagnosis_id": row["id"], "status": row["status"],
+        "canonical_class_id": row.get("canonical_class_id"),
+        "plant_id": row.get("plant_taxonomy_id") or (class_item or {}).get("plant_id"),
+        "disease_id": row.get("disease_id") or (class_item or {}).get("disease_id"),
+        "registry_version": row.get("registry_version") or taxonomy()["registry_version"],
+        "confidence": row["confidence"],
+        "model": {"name": "plant-health-classifier", "version": row["model_version"]},
+        "plant": {"name": crop_name, "name_vi": plant_vi, "plant_id": row.get("plant_taxonomy_id") or (class_item or {}).get("plant_id")},
+        "tracked_plant_id": row.get("plant_id"),
+        "disease": {
+            "code": row["disease_code"], "name": disease_name, "name_vi": disease_name,
+            "canonical_class_id": row.get("canonical_class_id"),
+            "plant_id": row.get("plant_taxonomy_id") or (class_item or {}).get("plant_id"),
+            "disease_id": row.get("disease_id") or (class_item or {}).get("disease_id"),
+        },
+        "prediction": {"status": row["status"], "confidence": row["confidence"], "top_predictions": top_predictions},
+        "recommendation": row["recommendation"], "severity": row["severity"],
+        "created_at": row["created_at"],
+    }
 
 
 @app.get("/health")
@@ -412,9 +443,22 @@ def reset_password(payload: PasswordResetConfirmRequest) -> dict[str, str]:
     return {"message": "Password reset"}
 
 
+@app.get("/api/v1/catalog/plants")
 @app.get("/api/v1/plants")
 def plants_catalog() -> list[dict[str, Any]]:
     return SUPPORTED_PLANT_SPECIES
+
+
+@app.get("/api/v1/catalog/classes")
+def classes_catalog() -> dict[str, Any]:
+    active = taxonomy()
+    return {
+        "registry_version": active["registry_version"],
+        "classes": [
+            {**row, "class_index": int(row["class_index"])}
+            for row in active["classes"]
+        ],
+    }
 
 
 @app.get("/api/v1/plants/{plant_id}")
@@ -531,19 +575,17 @@ def validate_image(payload: bytes, request_id: str = "-") -> Image.Image:
         raise HTTPException(422, "Image appears too blurry or uniform; please take another photo")
     pixels = image.resize((64, 64)).getdata()
     green_pixels = sum(1 for r, g, b in pixels if g > r * 1.05 and g > b * 1.05)
-    if green_pixels / 4096 < 0.05:
-        logger.warning("image_validation_failed request_id=%s reason=low_green_ratio ratio=%.4f", request_id, green_pixels / 4096)
-        raise HTTPException(422, "Leaf area is too small or image does not appear to show a plant leaf")
-    logger.info("image_validation_succeeded request_id=%s width=%s height=%s source_mode=%s normalized_mode=RGB mean=%s variance=%s green_ratio=%.4f", request_id, image.width, image.height, source_mode, [round(value, 2) for value in stats.mean], [round(value, 2) for value in stats.var], green_pixels / 4096)
+    green_ratio = green_pixels / 4096
+    logger.info("image_validation_succeeded request_id=%s width=%s height=%s source_mode=%s normalized_mode=RGB mean=%s variance=%s green_ratio_diagnostic_only=%.4f", request_id, image.width, image.height, source_mode, [round(value, 2) for value in stats.mean], [round(value, 2) for value in stats.var], green_ratio)
     return image
 
 
 
 
 @app.post("/api/v1/diagnose")
-async def diagnose(request: Request, file: UploadFile = File(...), user: dict[str, Any] | None = Depends(lambda: None)) -> dict[str, Any]:
+async def diagnose(request: Request, file: UploadFile = File(...), user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     request_id = request.state.request_id
-    logger.info("diagnosis_request_received request_id=%s mode=stateless content_type=%s", request_id, file.content_type)
+    logger.info("diagnosis_request_received request_id=%s user_id=%s mode=stateless content_type=%s", request_id, user["id"], file.content_type)
     if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(415, "Only JPEG, PNG, and WebP images are supported")
     payload = await file.read()
@@ -558,6 +600,7 @@ async def diagnose(request: Request, file: UploadFile = File(...), user: dict[st
     return {"filename": file.filename, **result}
 
 
+@app.post("/api/v1/diagnoses")
 @app.post("/api/v1/diagnoses/predict")
 async def predict(request: Request, file: UploadFile = File(...), plant_id: str | None = None, expected_species: str | None = Form(None), note: str | None = Form(None), user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     request_id = request.state.request_id
@@ -570,8 +613,6 @@ async def predict(request: Request, file: UploadFile = File(...), plant_id: str 
         logger.warning("diagnosis_request_rejected request_id=%s reason=file_too_large bytes=%s", request_id, len(payload))
         raise HTTPException(413, "Image must be smaller than 10 MB")
     image = validate_image(payload, request_id)
-    if expected_species and expected_species not in {item["id"] for item in plants_catalog()}:
-        raise HTTPException(422, "Selected crop is not in the supported crop catalog")
     if plant_id:
         with connection() as db:
             plant_record = owned(db, "plants", plant_id, user["id"])
@@ -595,13 +636,14 @@ async def predict(request: Request, file: UploadFile = File(...), plant_id: str 
             prediction = result.get("prediction") or {}
             top_predictions = prediction.get("top_predictions", [])
             db.execute(
-                "INSERT INTO diagnoses VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO diagnoses (id,user_id,plant_id,filename,image_path,plant,disease_code,status,confidence,top_predictions,recommendation,model_version,severity,note,created_at,canonical_class_id,plant_taxonomy_id,disease_id,registry_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     diagnosis_id, user["id"], plant_id, file.filename, saved_image,
                     result["plant"]["name"], result["disease"]["code"], result["status"],
                     float(prediction.get("confidence", result["confidence"])),
                     __import__("json").dumps(top_predictions), result["recommendation"],
                     result["model"]["version"], result["severity"], note, now(),
+                    result.get("canonical_class_id"), result.get("plant_id"), result.get("disease_id"), result.get("registry_version"),
                 ),
             )
             db.execute(
@@ -618,7 +660,7 @@ async def predict(request: Request, file: UploadFile = File(...), plant_id: str 
         delete_private_image(saved_image, request_id=request_id)
         raise
     logger.info("diagnosis_request_completed request_id=%s diagnosis_id=%s user_id=%s storage=supabase_s3 database=supabase_postgres", request_id, diagnosis_id, user["id"])
-    return {"id": diagnosis_id, **result, "created_at": now()}
+    return {"id": diagnosis_id, "diagnosis_id": diagnosis_id, **result, "created_at": now()}
 
 
 @app.get("/api/v1/diagnoses")
@@ -631,17 +673,14 @@ def list_diagnoses(status: str | None = None, plant_id: str | None = None, user:
     query += " ORDER BY created_at DESC"
     with connection() as db:
         rows = [dict(row) for row in db.execute(query, params)]
-    for row in rows:
-        row["top_predictions"] = decode_json(row["top_predictions"])
-    return rows
+    return [diagnosis_history_payload(row) for row in rows]
 
 
 @app.get("/api/v1/diagnoses/{diagnosis_id}")
 def diagnosis_detail(diagnosis_id: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     with connection() as db:
         row = owned(db, "diagnoses", diagnosis_id, user["id"])
-    row["top_predictions"] = decode_json(row["top_predictions"])
-    return row
+    return diagnosis_history_payload(row)
 
 
 @app.get("/api/v1/diagnoses/{diagnosis_id}/image")
@@ -690,18 +729,27 @@ def add_feedback(diagnosis_id: str, payload: FeedbackRequest, user: dict[str, An
 def diagnosis_explanation(diagnosis_id: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     with connection() as db:
         row = owned(db, "diagnoses", diagnosis_id, user["id"])
-    if row["status"] == "unsupported_crop":
+        image_row = row_dict(db.execute(
+            "SELECT storage_key FROM diagnosis_images WHERE diagnosis_id=? AND user_id=?",
+            (diagnosis_id, user["id"]),
+        ).fetchone())
+    class_item = taxonomy()["class_by_id"].get(row.get("canonical_class_id") or "")
+    if row["status"] in {"unsupported_crop", "uncertain", "unknown_disease"} or not class_item:
         return {
             "available": False,
             "method": "not_available",
-            "message": "Không tạo bản đồ giải thích cho loại cây chưa nằm trong phạm vi.",
+            "message": "Không tạo heatmap khi model không đưa ra kết luận lớp đủ tin cậy.",
         }
-    heatmap_path = row.get("explanation_path")
-    return {
-        "available": bool(heatmap_path),
-        "method": "input-gradient",
-        "message": "Grad-CAM tương đương: bản đồ input-gradient chỉ mô tả vùng ảnh ảnh hưởng dự đoán.",
-    }
+    if not image_row:
+        raise HTTPException(404, "Private diagnosis image not found")
+    try:
+        payload = read_private_image(image_row["storage_key"])
+        with Image.open(io.BytesIO(payload)) as image:
+            heatmap = diagnosis_service.explain(image.convert("RGB"), int(class_item["class_index"]))
+        return heatmap
+    except Exception as exc:
+        logger.exception("diagnosis_explanation_failed diagnosis_id=%s user_id=%s", diagnosis_id, user["id"])
+        raise HTTPException(503, "Could not generate explanation for this diagnosis") from exc
 
 
 @app.get("/api/v1/diseases")
@@ -722,7 +770,7 @@ def diseases(search: str | None = None, plant: str | None = None, _: dict[str, A
             if r["plant"].lower() in wanted
             or plant.lower() in r["plant"].lower()
         ]
-    return rows
+    return [annotate_disease_record(row) for row in rows]
 
 
 @app.get("/api/v1/diseases/search")
@@ -741,7 +789,7 @@ def disease_detail(disease_id: str) -> dict[str, Any]:
         row = row_dict(db.execute("SELECT * FROM diseases WHERE id=? OR code=?", (disease_id, disease_id)).fetchone())
     if not row:
         raise HTTPException(404, "Disease not found")
-    return row
+    return annotate_disease_record(row)
 
 
 def analytics_for(user_id: str) -> dict[str, Any]:
@@ -750,7 +798,7 @@ def analytics_for(user_id: str) -> dict[str, Any]:
         total_plants = count_row["count"]
         rows = [dict(r) for r in db.execute("SELECT * FROM diagnoses WHERE user_id=? ORDER BY created_at DESC", (user_id,))]
     healthy = sum(r["status"] == "healthy" for r in rows)
-    return {"total_plants": total_plants, "total_predictions": len(rows), "healthy_plants": healthy, "diseased_plants": len(rows) - healthy, "recent_diagnoses": rows[:10], "class_distribution": {k: sum(x["disease_code"] == k for x in rows) for k in sorted({x["disease_code"] for x in rows})}}
+    return {"total_plants": total_plants, "total_predictions": len(rows), "healthy_plants": healthy, "diseased_plants": len(rows) - healthy, "recent_diagnoses": [diagnosis_history_payload(row) for row in rows[:10]], "class_distribution": {k: sum(x["canonical_class_id"] == k for x in rows) for k in sorted({x["canonical_class_id"] for x in rows if x.get("canonical_class_id")})}}
 
 
 @app.get("/api/v1/analytics")
@@ -1039,6 +1087,7 @@ def admin_create_model(payload: ModelRequest, _: dict[str, Any] = Depends(admin_
     return {"id": item_id, **payload.model_dump()}
 
 
+@app.get("/api/v1/admin/evaluations")
 @app.get("/api/v1/admin/model-evaluations")
 def admin_evaluations(_: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
     report_path = __import__("pathlib").Path(__file__).parents[1] / "models" / "plant_health.evaluation.json"

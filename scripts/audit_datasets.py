@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
+import os
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 import argparse
 
@@ -14,6 +18,20 @@ OUTPUT = ROOT / "data" / "dataset_audit"
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 
+def inspect_image(path: Path, root: Path) -> tuple[dict | None, dict | None]:
+    relative = path.relative_to(root).as_posix()
+    try:
+        payload = path.read_bytes()
+        with Image.open(io.BytesIO(payload)) as image:
+            width, height, mode = image.width, image.height, image.mode
+            image.verify()
+        return ({"path": relative, "label": path.parent.name if path.parent != root else "unclassified",
+                 "width": width, "height": height, "mode": mode,
+                 "sha256": hashlib.sha256(payload).hexdigest()}, None)
+    except (OSError, UnidentifiedImageError, ValueError) as exc:
+        return (None, {"path": relative, "error": str(exc)})
+
+
 def audit_folder(root: Path) -> dict:
     records = []
     invalid = []
@@ -21,30 +39,18 @@ def audit_folder(root: Path) -> dict:
     class_counts: Counter[str] = Counter()
     modes: Counter[str] = Counter()
     sizes: Counter[str] = Counter()
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
-            continue
-        relative = path.relative_to(root).as_posix()
-        parts = relative.split("/")
-        label = parts[-2] if len(parts) >= 2 else "unclassified"
-        try:
-            with Image.open(path) as image:
-                width, height = image.size
-                mode = image.mode
-                image.verify()
-            checksum = hashlib.sha256()
-            with path.open("rb") as image_file:
-                for chunk in iter(lambda: image_file.read(1024 * 1024), b""):
-                    checksum.update(chunk)
-            digest = checksum.hexdigest()
-            record = {"path": relative, "label": label, "width": width, "height": height, "mode": mode, "sha256": digest}
+    paths = [path for path in sorted(root.rglob("*")) if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES]
+    workers = min(8, max(2, os.cpu_count() or 2))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for record, error in executor.map(lambda path: inspect_image(path, root), paths):
+            if error:
+                invalid.append(error)
+                continue
             records.append(record)
-            hashes[digest].append(relative)
-            class_counts[label] += 1
-            modes[mode] += 1
-            sizes[f"{width}x{height}"] += 1
-        except (OSError, UnidentifiedImageError, ValueError) as exc:
-            invalid.append({"path": relative, "error": str(exc)})
+            hashes[record["sha256"]].append(record["path"])
+            class_counts[record["label"]] += 1
+            modes[record["mode"]] += 1
+            sizes[f"{record['width']}x{record['height']}"] += 1
     duplicate_groups = [paths for paths in hashes.values() if len(paths) > 1]
     cross_split_duplicates = [
         paths for paths in duplicate_groups
@@ -76,9 +82,13 @@ def main() -> None:
         for digest in sorted(common_hashes)
     ]
     report = {
+        "audited_at_utc": datetime.now(timezone.utc).isoformat(),
+        "source_roots": {"plantdoc": str(args.plantdoc_root.resolve()), "plantvillage_color": str(args.plantvillage_root.resolve())},
+    }
+    report.update({
         name: {key: value for key, value in audit.items() if key not in {"manifest", "hashes"}}
         for name, audit in datasets.items()
-    }
+    })
     report["cross_dataset_duplicates"] = cross_dataset_duplicates
     (OUTPUT / "dataset_audit.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     for name, audit in datasets.items():

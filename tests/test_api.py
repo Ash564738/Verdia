@@ -1,21 +1,41 @@
 from io import BytesIO
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import app.main as main_module
 from app.main import app
+from app.services.diagnosis import DiagnosisService
 
 
-client = TestClient(app)
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
 
 
-def test_health() -> None:
+def test_taxonomy_parser_handles_dataset_crop_aliases() -> None:
+    assert DiagnosisService._split_label("Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot") == (
+        "Corn", "Cercospora leaf spot Gray leaf spot"
+    )
+    assert DiagnosisService._split_label("Pepper,_bell___Bacterial_spot") == (
+        "Bell pepper", "Bacterial spot"
+    )
+
+
+def test_health(client: TestClient) -> None:
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
-def test_diagnose_image() -> None:
+def test_diagnose_image(client: TestClient) -> None:
+    email = "diagnose-test@example.com"
+    auth = client.post("/api/v1/auth/register", json={"email": email, "password": "password123", "name": "Diagnosis Test"})
+    if auth.status_code == 409:
+        auth = client.post("/api/v1/auth/login", json={"email": email, "password": "password123"})
+    headers = {"Authorization": f"Bearer {auth.json()['access_token']}"}
     image = Image.new("RGB", (64, 64), "green")
     pixels = image.load()
     for y in range(64):
@@ -26,25 +46,26 @@ def test_diagnose_image() -> None:
     response = client.post(
         "/api/v1/diagnose",
         files={"file": ("leaf.png", buffer.getvalue(), "image/png")},
+        headers=headers,
     )
     assert response.status_code == 200
     assert response.json()["model"]["version"] == "1.0.0"
     assert response.json()["status"] in {"diagnosed", "healthy", "uncertain", "unsupported_crop", "unknown_disease"}
 
 
-def test_qa() -> None:
+def test_qa(client: TestClient) -> None:
     response = client.post("/api/v1/qa", json={"question": "How often should I water?"})
     assert response.status_code == 200
     assert "Water" in response.json()["answer"]
 
 
-def test_diagnose_root() -> None:
+def test_diagnose_root(client: TestClient) -> None:
     response = client.get("/")
     assert response.status_code == 200
     assert response.json()["docs"] == "/docs"
 
 
-def test_dashboard_after_login() -> None:
+def test_dashboard_after_login(client: TestClient) -> None:
     email = "dashboard-test@example.com"
     register = client.post(
         "/api/v1/auth/register",
@@ -63,7 +84,7 @@ def test_dashboard_after_login() -> None:
     assert "total_plants" in response.json()
 
 
-def test_plant_catalog_contains_only_supported_species() -> None:
+def test_plant_catalog_contains_only_supported_species(client: TestClient) -> None:
     response = client.get("/api/v1/plants")
     assert response.status_code == 200
     assert len(response.json()) == 14
@@ -74,13 +95,58 @@ def test_plant_catalog_contains_only_supported_species() -> None:
     }
 
 
-def test_disease_library_has_all_model_classes() -> None:
+def test_canonical_class_catalog_matches_model_registry(client: TestClient) -> None:
+    response = client.get("/api/v1/catalog/classes")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["registry_version"] == "plant-disease-v1"
+    assert len(payload["classes"]) == len(set(row["canonical_class_id"] for row in payload["classes"]))
+    assert all("__" in row["canonical_class_id"] for row in payload["classes"])
+    assert [row["class_index"] for row in payload["classes"]] == list(range(len(payload["classes"])))
+
+
+def test_authenticated_diagnosis_returns_registry_ids_and_history_shape(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    email = "registry-diagnosis-test@example.com"
+    auth = client.post("/api/v1/auth/register", json={"email": email, "password": "password123", "name": "Registry Test"})
+    if auth.status_code == 409:
+        auth = client.post("/api/v1/auth/login", json={"email": email, "password": "password123"})
+    token = auth.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    monkeypatch.setattr(main_module, "save_private_image", lambda payload, filename, user_id, category, request_id: f"users/{user_id}/{category}/test.png")
+
+    image = Image.new("RGB", (96, 96), "green")
+    pixels = image.load()
+    for y in range(96):
+        for x in range(96):
+            pixels[x, y] = (35 + x % 40, 100 + y % 80, 40)
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    response = client.post(
+        "/api/v1/diagnoses",
+        data={"expected_species": "Tomato"},
+        files={"file": ("leaf.png", buffer.getvalue(), "image/png")},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["diagnosis_id"] == payload["id"]
+    assert payload["registry_version"] == "plant-disease-v1"
+    assert all("canonical_class_id" in row for row in payload["prediction"]["top_predictions"])
+    history = client.get("/api/v1/diagnoses", headers=headers)
+    assert history.status_code == 200
+    assert history.json()[0]["diagnosis_id"] == payload["diagnosis_id"]
+    assert isinstance(history.json()[0]["plant"], dict)
+
+
+def test_disease_library_has_all_model_classes(client: TestClient) -> None:
     response = client.get("/api/v1/diseases")
     assert response.status_code == 200
     assert len(response.json()) >= 38
+    apple_scab = next(row for row in response.json() if row["code"] == "apple_scab")
+    assert apple_scab["canonical_class_id"] == "apple__apple_scab"
 
 
-def test_private_user_data_is_not_visible_cross_user() -> None:
+def test_private_user_data_is_not_visible_cross_user(client: TestClient) -> None:
     first = client.post(
         "/api/v1/auth/register",
         json={"email": "owner-test@example.com", "password": "password123", "name": "Owner"},

@@ -7,13 +7,15 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
+import yaml
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Cross-domain and unknown-class evaluation on held-out PlantDoc/test.")
     parser.add_argument("--checkpoint", type=Path, default=Path("models/plant_health.pt"))
     parser.add_argument("--validation-manifest", type=Path, default=Path("data/prepared/plantvillage/manifest.csv"))
     parser.add_argument("--plantdoc-root", type=Path, default=Path("data/plantdoc/test"))
-    parser.add_argument("--mapping", type=Path, default=Path("ml/configs/plantdoc_label_mapping.json"))
+    parser.add_argument("--mapping", type=Path, default=Path("label_mapping.yaml"))
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     import torch
@@ -25,7 +27,14 @@ def main() -> None:
     metadata = json.loads(args.checkpoint.with_suffix(".metadata.json").read_text(encoding="utf-8"))
     classes = metadata["classes"]
     class_to_index = {name: index for index, name in enumerate(classes)}
-    mapping = json.loads(args.mapping.read_text(encoding="utf-8"))["mapped"]
+    mapping_document = yaml.safe_load(args.mapping.read_text(encoding="utf-8"))
+    mapping = {
+        row["original_label"]: row["canonical_label"]
+        for row in mapping_document["mappings"]
+        if row["dataset_name"] == "PlantDoc"
+        and row["mapping_status"] in {"exact", "verified"}
+        and row["canonical_label"]
+    }
     audit_path = Path("data/dataset_audit/dataset_audit.json")
     excluded_test_paths: set[str] = set()
     if audit_path.exists():
@@ -124,6 +133,9 @@ def main() -> None:
             macro_f1_bootstrap.append(sum(sample_f1) / len(sample_f1))
     report = {
         "dataset": "PlantDoc official test",
+        "label_mapping_file": str(args.mapping),
+        "label_mapping_statuses_used": ["exact", "verified"],
+        "label_mapping_sha256": __import__("hashlib").sha256(args.mapping.read_bytes()).hexdigest(),
         "threshold": threshold,
         "threshold_source": "PlantVillage validation fifth percentile; no PlantDoc test threshold tuning",
         "mapped_known_samples": len(y_true),

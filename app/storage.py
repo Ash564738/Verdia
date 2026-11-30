@@ -160,7 +160,8 @@ def init_db() -> None:
                 id TEXT PRIMARY KEY, user_id TEXT NOT NULL, plant_id TEXT, filename TEXT,
                 image_path TEXT, plant TEXT NOT NULL, disease_code TEXT NOT NULL, status TEXT NOT NULL,
                 confidence REAL NOT NULL, top_predictions TEXT NOT NULL, recommendation TEXT NOT NULL,
-                model_version TEXT NOT NULL, severity TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL
+                model_version TEXT NOT NULL, severity TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL,
+                canonical_class_id TEXT, plant_taxonomy_id TEXT, disease_id TEXT, registry_version TEXT
             );
             CREATE TABLE IF NOT EXISTS care_logs (
                 id TEXT PRIMARY KEY, user_id TEXT NOT NULL, plant_id TEXT, kind TEXT NOT NULL,
@@ -204,6 +205,17 @@ def init_db() -> None:
             INSERT OR IGNORE INTO roles (id,name) VALUES ('role-user','USER'),('role-admin','ADMIN');
             """
         )
+        if DATABASE_URL:
+            db.execute("ALTER TABLE diagnoses ADD COLUMN IF NOT EXISTS canonical_class_id TEXT")
+            db.execute("ALTER TABLE diagnoses ADD COLUMN IF NOT EXISTS plant_taxonomy_id TEXT")
+            db.execute("ALTER TABLE diagnoses ADD COLUMN IF NOT EXISTS disease_id TEXT")
+            db.execute("ALTER TABLE diagnoses ADD COLUMN IF NOT EXISTS registry_version TEXT")
+        else:
+            existing_columns = {row["name"] for row in db.execute("PRAGMA table_info(diagnoses)")}
+            for column in ("canonical_class_id", "plant_taxonomy_id", "disease_id", "registry_version"):
+                if column not in existing_columns:
+                    db.execute(f"ALTER TABLE diagnoses ADD COLUMN {column} TEXT")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_diagnoses_user_canonical_class ON diagnoses(user_id, canonical_class_id, created_at)")
         if APP_ENV == "test":
             existing = {row["name"] for row in db.execute("PRAGMA table_info(model_versions)")}
             model_columns = {
@@ -223,6 +235,24 @@ def init_db() -> None:
                 (id,code,plant,name,name_vi,pathogen,symptoms,conditions,treatment,prevention,created_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,datetime('now'))""",
                 disease,
+            )
+        model_metadata_path = Path(__file__).parents[1] / "models" / "plant_health.metadata.json"
+        model_evaluation_path = Path(__file__).parents[1] / "models" / "plant_health.evaluation.json"
+        model_threshold_path = Path(__file__).parents[1] / "models" / "plant_health.threshold.json"
+        if model_metadata_path.exists():
+            model_metadata = json.loads(model_metadata_path.read_text(encoding="utf-8"))
+            evaluation = json.loads(model_evaluation_path.read_text(encoding="utf-8")) if model_evaluation_path.exists() else {}
+            threshold = json.loads(model_threshold_path.read_text(encoding="utf-8")) if model_threshold_path.exists() else {}
+            version = str(model_metadata.get("version", "unknown"))
+            db.execute(
+                "INSERT INTO model_versions (id,name,version,status,metrics,created_at,architecture,dataset_version,class_count,weights_path,preprocessing_config,threshold_config) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(version) DO UPDATE SET status=excluded.status,metrics=excluded.metrics,architecture=excluded.architecture,dataset_version=excluded.dataset_version,class_count=excluded.class_count,weights_path=excluded.weights_path,preprocessing_config=excluded.preprocessing_config,threshold_config=excluded.threshold_config",
+                (
+                    f"plant-health-{version}", "Smart Plant Health Classifier", version, "active",
+                    json.dumps(evaluation), now_iso(), model_metadata.get("architecture"),
+                    model_metadata.get("source_dataset", "PlantVillage Color"), len(model_metadata.get("classes", [])),
+                    "models/plant_health.pt", json.dumps(model_metadata.get("normalization", {})),
+                    json.dumps(threshold),
+                ),
             )
         admin_email = os.getenv("ADMIN_EMAIL")
         admin_password = os.getenv("ADMIN_PASSWORD")

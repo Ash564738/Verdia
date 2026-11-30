@@ -181,7 +181,7 @@ function DiagnosisPage() {
       if (expectedSpecies) form.append("expected_species", expectedSpecies);
       if (note) form.append("note", note);
       const suffix = plantId ? `?plant_id=${encodeURIComponent(plantId)}` : "";
-      return apiRequest<Diagnosis>(`/api/v1/diagnoses/predict${suffix}`, { method: "POST", body: form });
+      return apiRequest<Diagnosis>(`/api/v1/diagnoses${suffix}`, { method: "POST", body: form });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });

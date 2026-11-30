@@ -137,6 +137,22 @@ def delete_private_image(storage_key: str, request_id: str = "-") -> None:
     logger.info("supabase_image_delete_succeeded request_id=%s bucket=%s object_id=%s", request_id, S3_BUCKET, storage_key.rsplit("/", 1)[-1])
 
 
+def read_private_image(storage_key: str, request_id: str = "-") -> bytes:
+    if not storage_key or APP_ENV == "test":
+        raise RuntimeError("Private image retrieval is unavailable")
+    errors = storage_configuration_errors()
+    if errors:
+        raise RuntimeError("Supabase Storage is not configured: " + "; ".join(errors))
+    try:
+        response = _s3_client().get_object(Bucket=S3_BUCKET, Key=storage_key)
+        payload = response["Body"].read()
+    except Exception as exc:
+        logger.exception("supabase_image_read_failed request_id=%s bucket=%s object_id=%s", request_id, S3_BUCKET, storage_key.rsplit("/", 1)[-1])
+        raise RuntimeError("Image retrieval from Supabase Storage failed") from exc
+    logger.info("supabase_image_read_succeeded request_id=%s bucket=%s object_id=%s bytes=%s", request_id, S3_BUCKET, storage_key.rsplit("/", 1)[-1], len(payload))
+    return payload
+
+
 def local_image_path(storage_key: str) -> None:
     """Local image storage is intentionally disabled; private images live in Supabase."""
     return None

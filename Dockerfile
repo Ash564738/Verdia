@@ -11,7 +11,8 @@ COPY app ./app
 COPY models ./models
 COPY scripts ./scripts
 COPY migrations ./migrations
-RUN mkdir -p /app/data/uploads /app/data/logs && useradd --create-home --uid 10001 appuser && chown -R appuser:appuser /app
+COPY data/registry ./data/registry
+RUN mkdir -p /app/data/logs && useradd --create-home --uid 10001 appuser && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8000

@@ -1,101 +1,115 @@
-# Phase 1 Dataset Audit
+# Dataset audit
 
-Audit date: 2026-11-24 (Asia/Bangkok). This is an inventory and quality audit, not model evaluation. No training was started and no source image was automatically excluded.
+Audit generated from the checked-out files and pinned split lists, not from upstream README counts alone. Raw source files remain under `data/plantvillage/raw/color` and `data/plantdoc`; scripts use CSV manifests.
 
-## Summary
+## Inventory
 
-| Dataset | Source revision | Images | Labels | Decode failures | Notes |
-|---|---|---:|---:|---:|---|
-| PlantVillage Color | Git `7f7ecc7e1eaca78107e3affe7cb5abd9427e139a`; split lists at HF revision `9e97599868962bd0079b8db4b7f1efa9185fa1e7` | 54,305 | 38 | 0 | All 256×256; 54,304 RGB and 1 RGBA |
-| PlantDoc train/test | Git `5467f6012d78d1c446145d5f582da6096f852ae8` | 2,582 in official directories, plus 1 root-level unclassified image in checkout | 28 train / 27 test; 29 labels including root image | 0 | Train 2,346; test 236; mixed sizes and modes |
-| Cassava OOD | Not acquired | 0 | 0 | — | Not in workspace. TFDS catalog describes 9,430 images across 5 classes, but access/source package and applicable image license must be verified before use. |
+| Source | Actual files | Classes/folders | Invalid/corrupt | Source split |
+|---|---:|---:|---:|---|
+| PlantVillage Color | 54,305 | 38 | 0 | pinned official train 43,596; official test 10,709 |
+| PlantDoc checkout | 2,583 decoded | 29 label folders + 1 root image | 0 | official train/test folders contain 2,582 |
 
-PlantVillage official split coverage: 43,596 train + 10,709 test = 54,305. The pinned split inventory is checked for exact local coverage in `scripts/audit_perceptual_hashes.py`. The earlier exact-hash audit found 21 duplicate groups within PlantVillage, 0 exact cross-split duplicate groups, and 0 exact cross-dataset matches. Groups require investigation; this does not certify leaf-group integrity by itself.
+PlantVillage upstream README states 54,306, one more than the files present here. PlantDoc README states 2,598; this checkout is short by 15 even when counting the one root-level image. Do not silently invent or download replacement rows into these manifests. The official PlantDoc train/test folders represent 13 documented crops, which are within the PlantVillage crop set; no new crop was inferred.
 
-PlantDoc class count discrepancy: upstream README states 2,598 examples, while this pinned checkout has 2,582 images under train/test plus one image under an unclassified root location. The current checkout is audited as it exists; the discrepancy is not silently reconciled. There are 11 exact duplicate groups crossing PlantDoc train/test, which must be reviewed before any evaluation claims. No cross-dataset exact duplicate with PlantVillage was found.
+PlantVillage images are 54,304 RGB and 1 RGBA. PlantDoc includes 2,571 RGB, 6 RGBA, 5 CMYK, and 1 grayscale image; inference/training preprocessing converts all inputs to RGB.
 
-## PlantVillage Color class distribution
+## Active canonical classes
 
-| Original class label | Count |
-|---|---:|
-| Apple___Apple_scab | 630 |
-| Apple___Black_rot | 621 |
-| Apple___Cedar_apple_rust | 275 |
-| Apple___healthy | 1,645 |
-| Blueberry___healthy | 1,502 |
-| Cherry_(including_sour)___Powdery_mildew | 1,052 |
-| Cherry_(including_sour)___healthy | 854 |
-| Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot | 513 |
-| Corn_(maize)___Common_rust_ | 1,192 |
-| Corn_(maize)___Northern_Leaf_Blight | 985 |
-| Corn_(maize)___healthy | 1,162 |
-| Grape___Black_rot | 1,180 |
-| Grape___Esca_(Black_Measles) | 1,383 |
-| Grape___Leaf_blight_(Isariopsis_Leaf_Spot) | 1,076 |
-| Grape___healthy | 423 |
-| Orange___Haunglongbing_(Citrus_greening) | 5,507 |
-| Peach___Bacterial_spot | 2,297 |
-| Peach___healthy | 360 |
-| Pepper,_bell___Bacterial_spot | 997 |
-| Pepper,_bell___healthy | 1,478 |
-| Potato___Early_blight | 1,000 |
-| Potato___Late_blight | 1,000 |
-| Potato___healthy | 152 |
-| Raspberry___healthy | 371 |
-| Soybean___healthy | 5,090 |
-| Squash___Powdery_mildew | 1,835 |
-| Strawberry___Leaf_scorch | 1,109 |
-| Strawberry___healthy | 456 |
-| Tomato___Bacterial_spot | 2,127 |
-| Tomato___Early_blight | 1,000 |
-| Tomato___Late_blight | 1,909 |
-| Tomato___Leaf_Mold | 952 |
-| Tomato___Septoria_leaf_spot | 1,771 |
-| Tomato___Spider_mites Two-spotted_spider_mite | 1,676 |
-| Tomato___Target_Spot | 1,404 |
-| Tomato___Tomato_Yellow_Leaf_Curl_Virus | 5,357 |
-| Tomato___Tomato_mosaic_virus | 373 |
-| Tomato___healthy | 1,591 |
+The active class order is generated from the reviewed mapping and matches the committed checkpoint output order.
 
-Counts range from 152 (Potato healthy) to 5,507 (Orange greening), so imbalance is substantial and must be considered using training-only weighting/sampling if needed.
+- `apple__apple_scab` ? `Apple___Apple_scab`
+- `apple__black_rot` ? `Apple___Black_rot`
+- `apple__cedar_apple_rust` ? `Apple___Cedar_apple_rust`
+- `apple__healthy` ? `Apple___healthy`
+- `blueberry__healthy` ? `Blueberry___healthy`
+- `cherry__powdery_mildew` ? `Cherry_(including_sour)___Powdery_mildew`
+- `cherry__healthy` ? `Cherry_(including_sour)___healthy`
+- `corn__cercospora_leaf_spot_gray_leaf_spot` ? `Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot`
+- `corn__common_rust` ? `Corn_(maize)___Common_rust_`
+- `corn__northern_leaf_blight` ? `Corn_(maize)___Northern_Leaf_Blight`
+- `corn__healthy` ? `Corn_(maize)___healthy`
+- `grape__black_rot` ? `Grape___Black_rot`
+- `grape__esca_black_measles` ? `Grape___Esca_(Black_Measles)`
+- `grape__leaf_blight_isariopsis_leaf_spot` ? `Grape___Leaf_blight_(Isariopsis_Leaf_Spot)`
+- `grape__healthy` ? `Grape___healthy`
+- `orange__huanglongbing_citrus_greening` ? `Orange___Haunglongbing_(Citrus_greening)`
+- `peach__bacterial_spot` ? `Peach___Bacterial_spot`
+- `peach__healthy` ? `Peach___healthy`
+- `bell_pepper__bacterial_spot` ? `Pepper,_bell___Bacterial_spot`
+- `bell_pepper__healthy` ? `Pepper,_bell___healthy`
+- `potato__early_blight` ? `Potato___Early_blight`
+- `potato__late_blight` ? `Potato___Late_blight`
+- `potato__healthy` ? `Potato___healthy`
+- `raspberry__healthy` ? `Raspberry___healthy`
+- `soybean__healthy` ? `Soybean___healthy`
+- `squash__powdery_mildew` ? `Squash___Powdery_mildew`
+- `strawberry__leaf_scorch` ? `Strawberry___Leaf_scorch`
+- `strawberry__healthy` ? `Strawberry___healthy`
+- `tomato__bacterial_spot` ? `Tomato___Bacterial_spot`
+- `tomato__early_blight` ? `Tomato___Early_blight`
+- `tomato__late_blight` ? `Tomato___Late_blight`
+- `tomato__leaf_mold` ? `Tomato___Leaf_Mold`
+- `tomato__septoria_leaf_spot` ? `Tomato___Septoria_leaf_spot`
+- `tomato__spider_mites_two_spotted_spider_mite` ? `Tomato___Spider_mites Two-spotted_spider_mite`
+- `tomato__target_spot` ? `Tomato___Target_Spot`
+- `tomato__tomato_yellow_leaf_curl_virus` ? `Tomato___Tomato_Yellow_Leaf_Curl_Virus`
+- `tomato__tomato_mosaic_virus` ? `Tomato___Tomato_mosaic_virus`
+- `tomato__healthy` ? `Tomato___healthy`
 
-## PlantDoc distribution by label
+## PlantVillage split
 
-Counts below combine the repository's train and test directories. See `data/dataset_audit/dataset_audit.json` and `plantdoc_manifest.csv` for per-image details. The train/test distribution is deliberately not used for model selection.
+The pinned split manifest contains 43,596 official-train and 10,709 official-test files. From official train, 318 rows were quarantined (285 detected leaf-group overlaps with official test and 33 exact-duplicate copies), then the remaining rows were split into 38,940 train and 4,338 validation. The official test remains 10,709. The manifest validator reports zero path/group-ID intersections between train, validation, and test.
 
-| Original label | Count | Original label | Count |
-|---|---:|---|---:|
-| Apple Scab Leaf | 93 | Apple leaf | 92 |
-| Apple rust leaf | 89 | Bell_pepper leaf | 61 |
-| Bell_pepper leaf spot | 71 | Blueberry leaf | 118 |
-| Cherry leaf | 58 | Corn Gray leaf spot | 68 |
-| Corn leaf blight | 192 | Corn rust leaf | 116 |
-| Peach leaf | 112 | Potato leaf early blight | 117 |
-| Potato leaf late blight | 105 | Raspberry leaf | 119 |
-| Soyabean leaf | 65 | Squash Powdery mildew leaf | 130 |
-| Strawberry leaf | 96 | Tomato Early blight leaf | 88 |
-| Tomato Septoria leaf spot | 151 | Tomato leaf | 63 |
-| Tomato leaf bacterial spot | 110 | Tomato leaf late blight | 111 |
-| Tomato leaf mosaic virus | 54 | Tomato leaf yellow virus | 76 |
-| Tomato mold leaf | 91 | Tomato two spotted spider mites leaf | 2 |
-| grape leaf | 70 | grape leaf black rot | 64 |
-| unclassified (repository root) | 1 | | |
+Caveat: 12,886 retained rows use fallback filename-derived IDs instead of verified leaf IDs; 1,028 are in validation. Their physical-leaf independence cannot be guaranteed from the source metadata. The grouping assertion is only as strong as the available IDs.
 
-Image modes: 2,571 RGB, 6 RGBA, 1 grayscale (`L`), 5 CMYK. The audit converts these only for derived processing; originals remain unchanged. Dimensions vary widely; the 20 most common dimensions are in the JSON audit.
+## PlantDoc label harmonization
 
-## Near duplicates and exclusions
+The source has 29 folder labels. The reviewed crosswalk marks 12 exact, 2 verified, 14 ambiguous, and 1 unmapped. Only exact/verified labels receive canonical IDs and are eligible for closed-set evaluation or supervised supplementation. Crop-only labels are not assumed healthy. No label was asserted as a new PlantDoc-only disease without evidence. The current crosswalk is in `data/registry/label_mapping.csv` and `LABEL_MAPPING.md`.
 
-Exact duplicate audit artifacts: `data/dataset_audit/dataset_audit.json`, `plantvillage_manifest.csv`, and `plantdoc_manifest.csv`. pHash audit completed via `scripts/audit_perceptual_hashes.py`; it found 1,403 candidate pairs at Hamming distance ≤4, of which 410 cross a split within the same dataset and 1 crosses dataset boundaries. The cross-dataset candidate is not an exact SHA match (distance 4; PlantVillage Apple healthy vs PlantDoc Tomato late blight) and requires visual review. PlantDoc's 11 exact cross-split groups are among the candidates and must be investigated. PlantVillage official split coverage passed exactly. The configured Hamming distance is for candidate discovery only; no candidate was auto-excluded.
+### Source-label decisions
 
-Current corrupt/invalid image count: 0 for both downloaded sources. This finding is limited to the current source checkouts and the image decoder/audit used.
+| PlantDoc original label | PlantVillage label | Status | Review note |
+|---|---|---|---|
+| `Apple Scab Leaf` | `Apple___Apple_scab` | exact | Scab is the explicit disease in both labels. |
+| `Apple leaf` | `` | ambiguous | Healthy vs disease is not stated. |
+| `Apple rust leaf` | `` | ambiguous | Rust subtype is not specified; do not assume Cedar apple rust. |
+| `Bell_pepper leaf` | `` | ambiguous | Healthy vs disease is not stated. |
+| `Bell_pepper leaf spot` | `` | ambiguous | Leaf spot is not specific enough to assert bacterial spot. |
+| `Blueberry leaf` | `` | ambiguous | Healthy vs disease is not stated. |
+| `Cherry leaf` | `` | ambiguous | Healthy vs powdery mildew is not stated. |
+| `Corn Gray leaf spot` | `Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot` | verified | Corn gray leaf spot is the common name represented by this PlantVillage class. |
+| `Corn leaf blight` | `` | ambiguous | Blight does not identify Northern Leaf Blight specifically. |
+| `Corn rust leaf` | `` | ambiguous | Rust subtype is not specified; do not assume common rust. |
+| `Peach leaf` | `` | ambiguous | Healthy vs bacterial spot is not stated. |
+| `Potato leaf early blight` | `Potato___Early_blight` | exact | Same crop and explicit Early blight disease. |
+| `Potato leaf late blight` | `Potato___Late_blight` | exact | Same crop and explicit Late blight disease. |
+| `Raspberry leaf` | `` | ambiguous | No explicit health or disease annotation. |
+| `Soyabean leaf` | `` | ambiguous | No explicit health or disease annotation. |
+| `Squash Powdery mildew leaf` | `Squash___Powdery_mildew` | exact | Same crop and explicit Powdery mildew disease. |
+| `Strawberry leaf` | `` | ambiguous | Healthy vs leaf scorch is not stated. |
+| `Tomato Early blight leaf` | `Tomato___Early_blight` | exact | Same crop and explicit Early blight disease. |
+| `Tomato Septoria leaf spot` | `Tomato___Septoria_leaf_spot` | exact | Same crop and explicit Septoria leaf spot. |
+| `Tomato leaf` | `` | ambiguous | The specific disease or healthy state is not stated. |
+| `Tomato leaf bacterial spot` | `Tomato___Bacterial_spot` | exact | Same crop and explicit bacterial spot disease. |
+| `Tomato leaf late blight` | `Tomato___Late_blight` | exact | Same crop and explicit Late blight disease. |
+| `Tomato leaf mosaic virus` | `Tomato___Tomato_mosaic_virus` | exact | Same crop and explicit mosaic virus disease. |
+| `Tomato leaf yellow virus` | `Tomato___Tomato_Yellow_Leaf_Curl_Virus` | verified | The PlantDoc class refers to tomato yellow leaf curl virus; verify against original annotations before publication. |
+| `Tomato mold leaf` | `Tomato___Leaf_Mold` | exact | Same crop and explicit leaf mold disease. |
+| `Tomato two spotted spider mites leaf` | `Tomato___Spider_mites Two-spotted_spider_mite` | exact | Same crop and explicit two-spotted spider mite pest class. |
+| `grape leaf` | `` | ambiguous | Healthy vs disease is not stated. |
+| `grape leaf black rot` | `Grape___Black_rot` | exact | Same crop and explicit Black rot disease; source folder uses lowercase initial letter. |
+| `unclassified` | `` | unmapped | Image is outside a named class folder and has no usable label. |
 
-## Acquisition and provenance limits
+PlantVillage classes with no exact/verified named PlantDoc counterpart include Apple black rot and cedar apple rust, Cherry powdery mildew, Corn common rust and northern leaf blight, Grape Esca and leaf blight, Orange citrus greening, Peach bacterial spot, and Strawberry leaf scorch. Some PlantDoc crop-only folders could include these conditions, but they are ambiguous and excluded from closed-set scoring. There is no Orange folder.
 
-- PlantVillage dataset card declares CC BY-SA 3.0. PlantDoc repository license is CC BY 4.0. Preserve attribution and source revisions.
-- TFDS catalogs Cassava as 9,430 labeled samples in five classes and a 1.26 GiB source, citing the Kaggle Cassava competition. The project workspace has no Cassava files or Kaggle CLI credential. TFDS also cautions that it does not grant dataset rights; verify source terms and obtain data before OOD evaluation. [TFDS Cassava catalog](https://www.tensorflow.org/datasets/catalog/cassava), [TFDS data access and licensing note](https://github.com/tensorflow/datasets).
-- Rice is optional, not selected, and not downloaded.
-- Training hardware currently reports PyTorch 2.11.0 CPU-only (`torch.cuda.is_available() == False`). This is a compute constraint, not a dataset integrity failure.
+## Duplicates and unsafe legacy split
 
-## Phase 1 exit status
+The exact-hash audit found 21 PlantVillage duplicate groups (33 train rows quarantined), 16 PlantDoc duplicate groups, including 11 cross-split duplicate groups. The perceptual-hash audit identified four additional cross-split PlantDoc near-duplicate candidates; corresponding training candidates are excluded pending review. The SHA-based cross-dataset duplicate audit found no exact PlantVillage/PlantDoc duplicate.
 
-**Not yet complete.** pHash candidate generation and official PlantVillage split coverage completed. Cassava acquisition/provenance still needs resolution, and duplicate candidates require review before benchmark preparation. No split generation or training is authorized until this report is reviewed and the user explicitly approves Phase 2.
+Do not use `data/plantvillage/data_distribution_for_SVM/{train,test}` for this model: it is a legacy numeric-folder split. Its mapping files contain 8,751 train copies and 10,547 test copies; 1,697 SVM-train sources are in the official PlantVillage test, 8,378 SVM-test sources are in official train, and 63 leaf groups cross its splits. The numeric mapping is `data/dataset_audit/plantvillage_svm_class_index.csv`.
+
+## Imbalance and audit outputs
+
+PlantVillage training has 108 Potato healthy examples versus 4,117 Orange citrus greening examples (38.12:1). Validation has 12 examples in its smallest class, making per-class estimates noisy. The frozen checkpoint used unweighted cross-entropy. Any new run must report per-class support and recall; do not change training based on the already inspected final test.
+
+Detailed source hashes, dimensions, formats, splits, quality status, and exclusions: `data/dataset_audit/dataset_manifest.csv`. Required project manifests: `data/manifests/`. Integrity summary: `data/dataset_audit/plantvillage_split_integrity.json`.

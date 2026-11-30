@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 import urllib.request
+import yaml
 from collections import defaultdict
 from pathlib import Path
 
@@ -90,6 +91,9 @@ def main() -> None:
             removed_train_overlap += 1
             continue
         by_class[path.parent.name][identity[0]].append(path)
+    # Split by the best available group key. The manifest marks whether each
+    # key is a verified leaf ID or a filename-derived fallback so reports do
+    # not overstate physical-leaf isolation.
     validation_groups: set[tuple[str, str]] = set()
     for class_name, groups in sorted(by_class.items()):
         ranked = sorted(
@@ -99,6 +103,18 @@ def main() -> None:
         target = max(1, round(len(groups) * args.validation_fraction))
         validation_groups.update((class_name, group) for group in ranked[:target])
 
+    mapping_file = Path(__file__).parents[1] / "label_mapping.yaml"
+    if not mapping_file.is_file():
+        raise SystemExit(f"Reviewed class mapping is required before preparing training data: {mapping_file}")
+    mapping_document = yaml.safe_load(mapping_file.read_text(encoding="utf-8"))
+    pv_mapping = {
+        item["original_label"]: item
+        for item in mapping_document["mappings"]
+        if item["dataset_name"] == "PlantVillage Color" and item["mapping_status"] == "exact"
+    }
+    if set(by_class) - set(pv_mapping):
+        raise SystemExit(f"PlantVillage labels missing from reviewed mapping: {sorted(set(by_class) - set(pv_mapping))}")
+
     rows: list[dict[str, str]] = []
     for path in official_train:
         group, matched = group_lookup[str(path)]
@@ -107,10 +123,26 @@ def main() -> None:
         if (path.parent.name, group) in test_groups:
             continue
         split = "validation" if (path.parent.name, group) in validation_groups else "train"
-        rows.append({"split": split, "path": path.resolve().as_posix(), "label": path.parent.name, "group_id": group, "group_source": "leaf-map" if matched else "fallback-image-identifier", "source": "PlantVillage-color"})
+        mapping = pv_mapping[path.parent.name]
+        rows.append({
+            "split": split, "path": path.resolve().as_posix(), "label": path.parent.name,
+            "canonical_label": mapping["canonical_label"], "class_index": mapping["class_index"],
+            "plant": mapping["plant_species"], "disease": mapping["disease_name"],
+            "group_id": group, "group_source": "leaf-map" if matched else "fallback-image-identifier",
+            "source": "PlantVillage-color", "source_version": mapping["source_version"],
+            "license": "CC BY-SA 3.0 (upstream dataset card)",
+        })
     for path in official_test:
         group, matched = group_id(path, path.parent.name, leaf_map)
-        rows.append({"split": "test", "path": path.resolve().as_posix(), "label": path.parent.name, "group_id": group, "group_source": "leaf-map" if matched else "fallback-image-identifier", "source": "PlantVillage-color-official-test"})
+        mapping = pv_mapping[path.parent.name]
+        rows.append({
+            "split": "test", "path": path.resolve().as_posix(), "label": path.parent.name,
+            "canonical_label": mapping["canonical_label"], "class_index": mapping["class_index"],
+            "plant": mapping["plant_species"], "disease": mapping["disease_name"],
+            "group_id": group, "group_source": "leaf-map" if matched else "fallback-image-identifier",
+            "source": "PlantVillage-color-official-test", "source_version": mapping["source_version"],
+            "license": "CC BY-SA 3.0 (upstream dataset card)",
+        })
 
     groups_by_split = {
         split: {(r["label"], r["group_id"]) for r in rows if r["split"] == split}
@@ -123,7 +155,7 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     manifest = args.output_dir / "manifest.csv"
     with manifest.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=["split", "path", "label", "group_id", "group_source", "source"])
+        writer = csv.DictWriter(stream, fieldnames=["split", "path", "label", "canonical_label", "class_index", "plant", "disease", "group_id", "group_source", "source", "source_version", "license"])
         writer.writeheader()
         writer.writerows(rows)
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -135,7 +167,8 @@ def main() -> None:
     print(f"Split summary: {summary}")
     print(f"Official-train rows quarantined due to leaf group overlap with official test: {removed_train_overlap}")
     print(f"Official-train exact duplicates quarantined: {removed_train_exact_duplicates}")
-    print(f"Rows using fallback image identifiers because leaf-map has no exact leaf ID: {fallback_count}/{len(rows)}")
+    fallback_validation = sum(row["group_source"] != "leaf-map" and row["split"] == "validation" for row in rows)
+    print(f"Rows using fallback image identifiers because leaf-map has no exact leaf ID: {fallback_count}/{len(rows)}; in validation={fallback_validation}")
     print("Label list:", ", ".join(sorted(by_class)))
 
 

@@ -27,6 +27,8 @@ class DiagnosisService:
         self._confidence_threshold = 0.60
         self._predictions: list[dict[str, Any]] = []
         self._labels = ["healthy", "apple_scab", "tomato_early_blight", "potato_late_blight"]
+        self._class_registry: dict[str, dict[str, str]] = {}
+        self._registry_version = "unavailable"
 
     def load(self) -> None:
         checkpoint = Path(__file__).parents[2] / "models" / "plant_health.pt"
@@ -55,6 +57,13 @@ class DiagnosisService:
             import torch
             from torch import nn
             from torchvision import transforms
+            from app.taxonomy import taxonomy
+
+            active_taxonomy = taxonomy()
+            self._registry_version = active_taxonomy["registry_version"]
+            self._class_registry = active_taxonomy["class_by_label"]
+            if self._labels != [row["model_label"] for row in active_taxonomy["classes"]]:
+                raise ValueError("Model class order does not match the active canonical class registry")
 
             if state_checkpoint.exists():
                 from torchvision import models
@@ -93,6 +102,9 @@ class DiagnosisService:
             self._model_version = str(metadata.get("version", "1.0.0"))
             actual_path = state_checkpoint if state_checkpoint.exists() else checkpoint
             fingerprint = hashlib.sha256(actual_path.read_bytes()).hexdigest()
+            expected_fingerprint = metadata.get("checkpoint_sha256")
+            if expected_fingerprint and str(expected_fingerprint).lower() != fingerprint.lower():
+                raise ValueError("Checkpoint SHA-256 does not match its model metadata")
             logger.info("model_load_succeeded source=%s architecture=%s version=%s class_count=%s image_size=%s threshold=%.6f checkpoint_bytes=%s checkpoint_sha256=%s", "pytorch_state_dict" if state_checkpoint.exists() else "torchscript", metadata.get("architecture", "unknown"), self._model_version, len(self._labels), self._input_size, self._confidence_threshold, actual_path.stat().st_size, fingerprint)
         except Exception as exc:
             self.model_status = f"checkpoint_unavailable:{type(exc).__name__}"
@@ -121,6 +133,7 @@ class DiagnosisService:
             "version": getattr(self, "_model_version", "1.0.0"),
             "class_count": len(self._labels),
             "classes": self._labels,
+            "registry_version": self._registry_version,
             "image_size": self._input_size,
             "confidence_threshold": self._confidence_threshold,
             "checkpoint": active_path.name if active_path.exists() else None,
@@ -155,6 +168,28 @@ class DiagnosisService:
         if self._model is not None and self._transform is not None:
             import torch
 
+            expected_crop = self._normalize_crop(expected_species) if expected_species else None
+            crop_indices = [i for i, candidate in enumerate(self._labels)
+                            if self._normalize_crop(self._split_label(candidate)[0]) == expected_crop] if expected_crop else []
+            if expected_crop and not crop_indices:
+                logger.info("diagnosis_predict_completed request_id=%s expected_species=%s status=unsupported_crop duration_ms=%.2f", request_id, expected_species, (time.perf_counter() - started) * 1000)
+                return {
+                    "diagnosis": "unsupported_crop", "canonical_class_id": None,
+                    "plant_id": None, "disease_id": None, "registry_version": self._registry_version,
+                    "confidence": 0.0, "model": {"name": self.model_status, "version": getattr(self, "_model_version", "1.0.0")},
+                    "plant": {"name": expected_species, "name_vi": expected_species, "plant_id": None},
+                    "disease": {"code": "unsupported_crop", "name": "Unsupported crop", "name_vi": "Loài cây chưa được hỗ trợ", "canonical_class_id": None, "plant_id": None, "disease_id": None},
+                    "symptoms": "Không có lớp mô hình phù hợp với loài cây này.",
+                    "cause": "Loài cây chưa nằm trong phạm vi lớp đã huấn luyện.",
+                    "prevention": "Chụp lại ảnh với một loài cây trong danh mục hỗ trợ.",
+                    "recommendation": "Mô hình không hỗ trợ loài cây đã chọn; không đưa ra kết luận bệnh.",
+                    "expected_species": expected_species, "model_top_species": None, "species_mismatch": False,
+                    "health_assessment": {"status": "needs_review", "risk": "unassessed", "confidence": 0.0, "scope": "Chỉ đánh giá lớp cây có trong model registry."},
+                    "status": "unsupported_crop", "prediction": None, "severity": "unassessed",
+                    "explainability": {"available": False, "message": "Không có lớp model cho loài cây này."},
+                    "message": "Loài cây này chưa nằm trong phạm vi hỗ trợ của model.",
+                }
+
             try:
                 rgb_image = image.convert("RGB")
                 tensor = self._transform(rgb_image).unsqueeze(0)
@@ -169,13 +204,8 @@ class DiagnosisService:
             global_index = int(probabilities.argmax())
             global_label = self._labels[global_index]
             global_plant, _ = self._split_label(global_label)
-            expected_crop = self._normalize_crop(expected_species) if expected_species else None
             crop_mismatch = False
             if expected_crop:
-                crop_indices = [i for i, candidate in enumerate(self._labels)
-                                if self._normalize_crop(self._split_label(candidate)[0]) == expected_crop]
-                if not crop_indices:
-                    raise ValueError(f"No model classes are available for selected crop: {expected_species}")
                 crop_mismatch = self._normalize_crop(global_plant) != expected_crop
                 ranked = sorted(crop_indices, key=lambda i: float(probabilities[i]), reverse=True)[:3]
                 top_indices = torch.tensor(ranked, dtype=torch.long)
@@ -277,6 +307,9 @@ class DiagnosisService:
             top_predictions = [
                 {
                     "class": self._labels[int(class_index)] if int(class_index) < len(self._labels) else f"class_{int(class_index)}",
+                    "canonical_class_id": self._class_registry.get(self._labels[int(class_index)], {}).get("canonical_class_id"),
+                    "plant_id": self._class_registry.get(self._labels[int(class_index)], {}).get("plant_id"),
+                    "disease_id": self._class_registry.get(self._labels[int(class_index)], {}).get("disease_id"),
                     "confidence": round(float(value), 4),
                 }
                 for value, class_index in zip(top_values, top_indices)
@@ -296,11 +329,18 @@ class DiagnosisService:
         display_plant = expected_species if expected_species and status != "unsupported_crop" else plant_name
         response = {
             "diagnosis": "uncertain" if uncertain else label,
+            "canonical_class_id": self._class_registry.get(label, {}).get("canonical_class_id") if not uncertain and status != "unsupported_crop" else None,
+            "plant_id": self._class_registry.get(label, {}).get("plant_id") if status != "unsupported_crop" else None,
+            "disease_id": self._class_registry.get(label, {}).get("disease_id") if not uncertain and status != "unsupported_crop" else None,
+            "registry_version": self._registry_version,
             "confidence": confidence,
             "model": {"name": self.model_status, "version": getattr(self, "_model_version", "1.0.0")},
             "recommendation": ("Retake a sharp, well-lit leaf photo. The model disagrees with the selected crop, so no disease conclusion is provided." if crop_mismatch else "Retake a sharp, well-lit leaf photo. Confidence is too low for a disease conclusion.") if uncertain else matched["treatment"],
-            "plant": {"name": display_plant, "name_vi": display_plant},
+            "plant": {"name": display_plant, "name_vi": display_plant, "plant_id": self._class_registry.get(label, {}).get("plant_id")},
             "disease": {
+                "canonical_class_id": self._class_registry.get(label, {}).get("canonical_class_id") if not uncertain and status != "unsupported_crop" else None,
+                "plant_id": self._class_registry.get(label, {}).get("plant_id") if status != "unsupported_crop" else None,
+                "disease_id": self._class_registry.get(label, {}).get("disease_id") if not uncertain and status != "unsupported_crop" else None,
                 "code": "uncertain" if uncertain else disease_code,
                 "name": "Uncertain" if uncertain else disease_name,
                 "name_vi": "Chưa xác định" if uncertain else matched["name_vi"],
@@ -405,6 +445,15 @@ class DiagnosisService:
 
     @staticmethod
     def _split_label(label: str) -> tuple[str, str]:
+        if "___" in label:
+            plant, disease = label.split("___", 1)
+            crop = {
+                "Pepper,_bell": "Bell pepper",
+                "Corn_(maize)": "Corn",
+                "Cherry_(including_sour)": "Cherry",
+            }.get(plant.strip(), plant.strip().replace("_", " "))
+            disease_name = " ".join(disease.replace("_", " ").split()).strip()
+            return crop, disease_name or "Leaf condition"
         normalized = label.strip().replace("_", " ")
         prefixes = [
             ("Tomato", "Tomato"),
@@ -427,9 +476,6 @@ class DiagnosisService:
                 if not disease:
                     disease = "Leaf condition"
                 return plant_name, disease or "Leaf condition"
-        if "___" in label:
-            plant, disease = label.split("___", 1)
-            return plant.replace("_", " "), disease.replace("_", " ")
         if "_" in label:
             plant, disease = label.split("_", 1)
             return plant.title(), disease.replace("_", " ").title()

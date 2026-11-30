@@ -3,11 +3,21 @@ __pycache__/
 .pytest_cache/
 data/
 # Keep the trained checkpoint in deployment artifacts.
-models/*.labels.txt
-models/*.metadata.json
-models/*.evaluation.json
+# Labels, model metadata, class maps, and evaluation reports are runtime-critical artifacts.
 frontend/node_modules/
 frontend/dist/
 .env
 .env.*
 !.env.example
+!data/
+data/*
+!data/registry/
+data/registry/*
+!data/registry/*.csv
+!data/registry/*.json
+!data/manifests/
+!data/manifests/*.csv
+!data/manifests/SHA256SUMS.json
+!data/reports/
+data/reports/*
+!data/reports/*.md

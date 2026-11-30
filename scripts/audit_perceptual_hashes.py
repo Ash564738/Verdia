@@ -135,10 +135,13 @@ def main() -> None:
       for index, record in enumerate(records, start=1):
         full_path = pv_root / record["path"] if record["dataset"] == "PlantVillage-color" else doc_root / record["path"]
         key = f"{record['dataset']}:{record['path']}"
-        if key in cached:
-            record.update({name: cached[key][name] for name in ("sha256", "perceptual_hash")})
+        # The cache is only a pHash optimization. Always hash current bytes so
+        # changed/replaced files cannot silently inherit stale audit results.
+        digest = hashlib.sha256(full_path.read_bytes()).hexdigest()
+        if key in cached and cached[key].get("sha256") == digest:
+            record.update({"sha256": digest, "perceptual_hash": cached[key]["perceptual_hash"]})
             continue
-        record["sha256"] = hashlib.sha256(full_path.read_bytes()).hexdigest()
+        record["sha256"] = digest
         record["perceptual_hash"] = phash(full_path)
         cache_stream.write(json.dumps({"dataset": record["dataset"], "path": record["path"], "sha256": record["sha256"], "perceptual_hash": record["perceptual_hash"]}) + "\n")
         cache_stream.flush()
