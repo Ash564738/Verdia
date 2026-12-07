@@ -1,12 +1,14 @@
 from io import BytesIO
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
 import app.main as main_module
 from app.main import app
 from app.services.diagnosis import DiagnosisService
+from app.storage import connection, init_db
 
 
 @pytest.fixture(scope="module")
@@ -30,6 +32,72 @@ def test_health(client: TestClient) -> None:
     assert response.json()["status"] == "ok"
 
 
+def test_health_rejects_an_unavailable_model(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main_module.diagnosis_service, "_model", None)
+    response = client.get("/health")
+    assert response.status_code == 503
+
+
+def test_model_requires_restart_after_checkpoint_changes(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main_module.diagnosis_service, "_checkpoint_signature", (-1, -1))
+    with pytest.raises(RuntimeError, match="restart the backend"):
+        main_module.diagnosis_service.require_model()
+
+
+def test_registration_writes_an_audit_record(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"email": "audit-test@example.com", "password": "password123", "name": "Audit Test"},
+    )
+    assert response.status_code == 201
+    user_id = response.json()["user"]["id"]
+    with connection() as db:
+        record = db.execute(
+            "SELECT action,target_type,target_id FROM audit_logs WHERE actor_id=?",
+            (user_id,),
+        ).fetchone()
+    assert record is not None
+    assert record["action"] == "user.registered"
+    assert record["target_type"] == "user"
+    assert record["target_id"] == user_id
+
+
+def test_current_detailed_evaluation_is_reported_for_active_checkpoint(client: TestClient) -> None:
+    model_info = client.get("/api/v1/model/info")
+    assert model_info.status_code == 200
+    assert model_info.json()["plantvillage_test_accuracy"] == pytest.approx(0.9960780651788216)
+    assert model_info.json()["plantvillage_test_macro_f1"] == pytest.approx(0.994548732907558)
+    evaluation = main_module.admin_evaluations({})
+    assert evaluation["evaluation"]["checkpoint_sha256"] == "9e88a08f63e24b46ecd8d95c81aaa31edee3d22e1aef359285d5cac42014afce"
+    assert evaluation["evaluation"]["samples"] == 10709
+    assert "macro_precision" in evaluation["metrics"]
+
+
+def test_model_registry_archives_obsolete_active_versions(client: TestClient) -> None:
+    with connection() as db:
+        db.execute(
+            "INSERT INTO model_versions (id,name,version,status,metrics,created_at) VALUES (?,?,?,?,?,?)",
+            ("test-obsolete-model", "Obsolete test model", "test-obsolete-version", "active", "{}", "2026-01-01T00:00:00+00:00"),
+        )
+
+    try:
+        init_db()
+        with connection() as db:
+            obsolete = db.execute(
+                "SELECT status FROM model_versions WHERE version=?",
+                ("test-obsolete-version",),
+            ).fetchone()
+            active = db.execute(
+                "SELECT version FROM model_versions WHERE status='active'",
+            ).fetchall()
+        assert obsolete["status"] == "archived"
+        assert len(active) == 1
+        assert active[0]["version"] == "1.0.0+9e88a08f63e2"
+    finally:
+        with connection() as db:
+            db.execute("DELETE FROM model_versions WHERE version=?", ("test-obsolete-version",))
+
+
 def test_diagnose_image(client: TestClient) -> None:
     email = "diagnose-test@example.com"
     auth = client.post("/api/v1/auth/register", json={"email": email, "password": "password123", "name": "Diagnosis Test"})
@@ -49,7 +117,7 @@ def test_diagnose_image(client: TestClient) -> None:
         headers=headers,
     )
     assert response.status_code == 200
-    assert response.json()["model"]["version"] == "1.0.0"
+    assert response.json()["model"]["version"] == "1.0.0+9e88a08f63e2"
     assert response.json()["status"] in {"diagnosed", "healthy", "uncertain", "unsupported_crop", "unknown_disease"}
 
 

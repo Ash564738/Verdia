@@ -180,8 +180,8 @@ def main() -> None:
     report_path = args.audit_root / "phase1_perceptual_hash_report.json"
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "candidates"}, indent=2, ensure_ascii=False))
-    print(f"Manifest: {manifest_path}")
-    print(f"Candidate report: {report_path}")
+    print(f"Manifest: {str(manifest_path).encode('ascii', 'backslashreplace').decode('ascii')}")
+    print(f"Candidate report: {str(report_path).encode('ascii', 'backslashreplace').decode('ascii')}")
 
 
 if __name__ == "__main__":

@@ -342,6 +342,11 @@ def health() -> dict[str, str]:
     logger.info("health_check model=%s database=%s storage=%s", diagnosis_service.model_status, database_backend, storage_status)
     with connection() as db:
         db.execute("SELECT 1")
+    try:
+        diagnosis_service.require_model()
+    except RuntimeError as exc:
+        logger.error("health_check_unready reason=%s", exc)
+        raise HTTPException(503, str(exc)) from exc
     return {"status": "ok", "model": diagnosis_service.model_status, "database": database_backend, "storage": storage_status}
 
 
@@ -372,6 +377,7 @@ def register(payload: RegisterRequest) -> dict[str, Any]:
             raise HTTPException(409, "Email is already registered")
         user_id = str(uuid.uuid4())
         db.execute("INSERT INTO users VALUES (?,?,?,?,?,?,?)", (user_id, payload.email.lower(), hash_password(payload.password), payload.name, "USER", True, now()))
+        audit(db, user_id, "user.registered", "user", user_id)
     logger.info("user_registered user_id=%s email=%s", user_id, payload.email.lower())
     return {"user": {"id": user_id, "email": payload.email.lower(), "name": payload.name, "role": "USER"}, "access_token": create_token(user_id, "USER"), "token_type": "bearer"}
 
@@ -383,6 +389,8 @@ def login(payload: LoginRequest) -> dict[str, Any]:
     if not user or not user["is_active"] or not verify_password(payload.password, user["password_hash"]):
         logger.warning("login_failed email=%s", payload.email)
         raise HTTPException(401, "Invalid email or password")
+    with connection() as db:
+        audit(db, user["id"], "user.logged_in", "user", user["id"])
     logger.info("login_success user_id=%s", user["id"])
     return {"access_token": create_token(user["id"], user["role"]), "refresh_token": create_token(user["id"], user["role"], 604800), "token_type": "bearer"}
 
@@ -406,6 +414,7 @@ def me(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
 def update_me(payload: ProfileUpdate, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     with connection() as db:
         db.execute("UPDATE users SET name=? WHERE id=?", (payload.name, user["id"]))
+        audit(db, user["id"], "user.profile_updated", "user", user["id"])
     return {**user, "name": payload.name}
 
 
@@ -416,6 +425,7 @@ def change_password(payload: PasswordChangeRequest, user: dict[str, Any] = Depen
         if not account or not verify_password(payload.current_password, account["password_hash"]):
             raise HTTPException(400, "Current password is incorrect")
         db.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(payload.new_password), user["id"]))
+        audit(db, user["id"], "user.password_changed", "user", user["id"])
     return {"message": "Password changed"}
 
 
@@ -440,6 +450,7 @@ def reset_password(payload: PasswordResetConfirmRequest) -> dict[str, str]:
         if not user:
             raise HTTPException(404, "Account not found")
         db.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(payload.new_password), user["id"]))
+        audit(db, user["id"], "user.password_reset", "user", user["id"])
     return {"message": "Password reset"}
 
 
@@ -477,6 +488,7 @@ def create_plant(payload: PlantRequest, user: dict[str, Any] = Depends(current_u
     item_id = str(uuid.uuid4())
     with connection() as db:
         db.execute("INSERT INTO plants VALUES (?,?,?,?,?,?,?,?,?,?,?)", (item_id, user["id"], payload.name, payload.species, payload.variety, payload.started_at, payload.location, payload.notes, payload.image_path, "active", now()))
+        audit(db, user["id"], "plant.created", "plant", item_id)
     return {"id": item_id, "user_id": user["id"], **payload.model_dump(), "status": "active"}
 
 
@@ -500,6 +512,7 @@ def update_plant(plant_id: str, payload: PlantRequest, user: dict[str, Any] = De
     with connection() as db:
         owned(db, "plants", plant_id, user["id"])
         db.execute("UPDATE plants SET name=?,species=?,variety=?,started_at=?,location=?,notes=?,image_path=? WHERE id=?", (*payload.model_dump().values(), plant_id))
+        audit(db, user["id"], "plant.updated", "plant", plant_id)
         return owned(db, "plants", plant_id, user["id"])
 
 
@@ -508,6 +521,7 @@ def delete_plant(plant_id: str, user: dict[str, Any] = Depends(current_user)) ->
     with connection() as db:
         owned(db, "plants", plant_id, user["id"])
         db.execute("DELETE FROM plants WHERE id=?", (plant_id,))
+        audit(db, user["id"], "plant.deleted", "plant", plant_id)
     return {"message": "Plant deleted"}
 
 
@@ -529,6 +543,7 @@ async def upload_plant_image(request: Request, plant_id: str, file: UploadFile =
     try:
         with connection() as db:
             db.execute("UPDATE plants SET image_path=? WHERE id=?", (key, plant_id))
+            audit(db, user["id"], "plant.image_uploaded", "plant", plant_id)
     except Exception:
         logger.exception("plant_image_database_save_failed request_id=%s user_id=%s plant_id=%s", request_id, user["id"], plant_id)
         delete_private_image(key, request_id=request_id)
@@ -655,6 +670,10 @@ async def predict(request: Request, file: UploadFile = File(...), plant_id: str 
                     "INSERT INTO scan_predictions (id,diagnosis_id,class_code,class_name,confidence,rank,created_at) VALUES (?,?,?,?,?,?,?)",
                     (str(uuid.uuid4()), diagnosis_id, item["class"], item["class"], float(item["confidence"]), rank, now()),
                 )
+            audit(db, user["id"], "diagnosis.created", "diagnosis", diagnosis_id, {
+                "status": result["status"],
+                "model_version": result["model"]["version"],
+            })
     except Exception:
         logger.exception("diagnosis_database_save_failed request_id=%s diagnosis_id=%s user_id=%s", request_id, diagnosis_id, user["id"])
         delete_private_image(saved_image, request_id=request_id)
@@ -711,6 +730,7 @@ def delete_diagnosis(diagnosis_id: str, user: dict[str, Any] = Depends(current_u
         db.execute("DELETE FROM scan_predictions WHERE diagnosis_id=?", (diagnosis_id,))
         db.execute("DELETE FROM diagnosis_images WHERE diagnosis_id=? AND user_id=?", (diagnosis_id, user["id"]))
         db.execute("DELETE FROM diagnoses WHERE id=?", (diagnosis_id,))
+        audit(db, user["id"], "diagnosis.deleted", "diagnosis", diagnosis_id)
     for row in image_rows:
         delete_private_image(row["storage_key"])
     return {"message": "Diagnosis deleted"}
@@ -722,6 +742,7 @@ def add_feedback(diagnosis_id: str, payload: FeedbackRequest, user: dict[str, An
         owned(db, "diagnoses", diagnosis_id, user["id"])
         item_id = str(uuid.uuid4())
         db.execute("INSERT INTO feedback VALUES (?,?,?,?,?,?)", (item_id, user["id"], diagnosis_id, payload.rating, payload.comment, now()))
+        audit(db, user["id"], "diagnosis.feedback_submitted", "diagnosis", diagnosis_id, {"rating": payload.rating})
     return {"id": item_id, **payload.model_dump()}
 
 
@@ -835,6 +856,7 @@ def create_care(payload: CareRequest, user: dict[str, Any] = Depends(current_use
     with connection() as db:
         if payload.plant_id: owned(db, "plants", payload.plant_id, user["id"])
         db.execute("INSERT INTO care_logs VALUES (?,?,?,?,?,?)", (item_id, user["id"], payload.plant_id, payload.kind, payload.note, payload.occurred_at or now(), now()))
+        audit(db, user["id"], "care_log.created", "care_log", item_id)
     return {"id": item_id, **payload.model_dump(), "occurred_at": payload.occurred_at or now()}
 
 
@@ -856,6 +878,7 @@ def update_care(care_id: str, payload: CareRequest, user: dict[str, Any] = Depen
             "UPDATE care_logs SET plant_id=?,kind=?,note=?,occurred_at=? WHERE id=?",
             (payload.plant_id, payload.kind, payload.note, payload.occurred_at or now(), care_id),
         )
+        audit(db, user["id"], "care_log.updated", "care_log", care_id)
         return row_dict(db.execute("SELECT * FROM care_logs WHERE id=?", (care_id,)).fetchone())
 
 
@@ -866,6 +889,7 @@ def delete_care(care_id: str, user: dict[str, Any] = Depends(current_user)) -> d
         if not row:
             raise HTTPException(404, "Care log not found")
         db.execute("DELETE FROM care_logs WHERE id=?", (care_id,))
+        audit(db, user["id"], "care_log.deleted", "care_log", care_id)
     return {"message": "Care log deleted"}
 
 
@@ -875,6 +899,7 @@ def create_reminder(payload: ReminderRequest, user: dict[str, Any] = Depends(cur
     with connection() as db:
         if payload.plant_id: owned(db, "plants", payload.plant_id, user["id"])
         db.execute("INSERT INTO reminders VALUES (?,?,?,?,?,?,?,?)", (item_id, user["id"], payload.plant_id, payload.kind, payload.due_at, payload.note, False, now()))
+        audit(db, user["id"], "reminder.created", "reminder", item_id)
     return {"id": item_id, **payload.model_dump(), "completed": False}
 
 
@@ -894,6 +919,7 @@ def update_reminder(reminder_id: str, payload: ReminderRequest, user: dict[str, 
             "UPDATE reminders SET plant_id=?,kind=?,due_at=?,note=? WHERE id=?",
             (payload.plant_id, payload.kind, payload.due_at, payload.note, reminder_id),
         )
+        audit(db, user["id"], "reminder.updated", "reminder", reminder_id)
         return row_dict(db.execute("SELECT * FROM reminders WHERE id=?", (reminder_id,)).fetchone())
 
 
@@ -902,6 +928,7 @@ def complete_reminder(reminder_id: str, payload: ReminderCompleteRequest, user: 
     with connection() as db:
         owned(db, "reminders", reminder_id, user["id"])
         db.execute("UPDATE reminders SET completed=? WHERE id=?", (payload.completed, reminder_id))
+        audit(db, user["id"], "reminder.completion_updated", "reminder", reminder_id, {"completed": payload.completed})
         return row_dict(db.execute("SELECT * FROM reminders WHERE id=?", (reminder_id,)).fetchone())
 
 
@@ -910,6 +937,7 @@ def delete_reminder(reminder_id: str, user: dict[str, Any] = Depends(current_use
     with connection() as db:
         row = owned(db, "reminders", reminder_id, user["id"])
         db.execute("DELETE FROM reminders WHERE id=?", (row["id"],))
+        audit(db, user["id"], "reminder.deleted", "reminder", reminder_id)
     return {"message": "Reminder deleted"}
 
 
@@ -926,6 +954,7 @@ def read_notification(notification_id: str, user: dict[str, Any] = Depends(curre
         if not row:
             raise HTTPException(404, "Notification not found")
         db.execute("UPDATE notifications SET is_read=? WHERE id=?", (True, notification_id))
+        audit(db, user["id"], "notification.read", "notification", notification_id)
     return {"message": "Notification marked as read"}
 
 
@@ -1009,12 +1038,13 @@ def admin_users(_: dict[str, Any] = Depends(admin_user)) -> list[dict[str, Any]]
 
 
 @app.post("/api/v1/admin/users/{user_id}/lock")
-def admin_lock_user(user_id: str, _: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
+def admin_lock_user(user_id: str, admin: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
     with connection() as db:
         row = row_dict(db.execute("SELECT id,email,name,role,is_active,created_at FROM users WHERE id=?", (user_id,)).fetchone())
         if not row:
             raise HTTPException(404, "User not found")
         db.execute("UPDATE users SET is_active=? WHERE id=?", (not bool(row["is_active"]), user_id))
+        audit(db, admin["id"], "user.lock_toggled", "user", user_id, {"is_active": not bool(row["is_active"])})
         row["is_active"] = not bool(row["is_active"])
     return row
 
@@ -1032,27 +1062,30 @@ def admin_scans(_: dict[str, Any] = Depends(admin_user)) -> list[dict[str, Any]]
 
 
 @app.post("/api/v1/admin/diseases", status_code=201)
-def admin_create_disease(payload: DiseaseRequest, _: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
+def admin_create_disease(payload: DiseaseRequest, admin: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
     item_id = str(uuid.uuid4())
     with connection() as db:
         db.execute("INSERT INTO diseases VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (item_id, payload.code, payload.plant, payload.name, payload.name_vi, payload.pathogen, payload.symptoms, payload.conditions, payload.treatment, payload.prevention, payload.image_url, now()))
+        audit(db, admin["id"], "disease.created", "disease", item_id)
     return {"id": item_id, **payload.model_dump()}
 
 
 @app.put("/api/v1/admin/diseases/{disease_id}")
-def admin_update_disease(disease_id: str, payload: DiseaseRequest, _: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
+def admin_update_disease(disease_id: str, payload: DiseaseRequest, admin: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
     with connection() as db:
         if not db.execute("SELECT 1 FROM diseases WHERE id=?", (disease_id,)).fetchone(): raise HTTPException(404, "Disease not found")
         db.execute("UPDATE diseases SET code=?,plant=?,name=?,name_vi=?,pathogen=?,symptoms=?,conditions=?,treatment=?,prevention=?,image_url=? WHERE id=?", (*payload.model_dump().values(), disease_id))
+        audit(db, admin["id"], "disease.updated", "disease", disease_id)
     return disease_detail(disease_id)
 
 
 @app.delete("/api/v1/admin/diseases/{disease_id}")
-def admin_delete_disease(disease_id: str, _: dict[str, Any] = Depends(admin_user)) -> dict[str, str]:
+def admin_delete_disease(disease_id: str, admin: dict[str, Any] = Depends(admin_user)) -> dict[str, str]:
     with connection() as db:
         if not db.execute("SELECT 1 FROM diseases WHERE id=?", (disease_id,)).fetchone():
             raise HTTPException(404, "Disease not found")
         db.execute("DELETE FROM diseases WHERE id=?", (disease_id,))
+        audit(db, admin["id"], "disease.deleted", "disease", disease_id)
     return {"message": "Disease deleted"}
 
 
@@ -1069,9 +1102,11 @@ def admin_models(_: dict[str, Any] = Depends(admin_user)) -> list[dict[str, Any]
 
 
 @app.post("/api/v1/admin/models", status_code=201)
-def admin_create_model(payload: ModelRequest, _: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
+def admin_create_model(payload: ModelRequest, admin: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]:
     item_id = str(uuid.uuid4())
     with connection() as db:
+        if payload.status == "active":
+            db.execute("UPDATE model_versions SET status='archived' WHERE status='active'")
         db.execute(
             "INSERT INTO model_versions "
             "(id,name,version,status,metrics,created_at,architecture,dataset_version,class_count,weights_path,preprocessing_config,threshold_config) "
@@ -1084,6 +1119,7 @@ def admin_create_model(payload: ModelRequest, _: dict[str, Any] = Depends(admin_
                 __import__("json").dumps(payload.threshold_config),
             ),
         )
+        audit(db, admin["id"], "model.registered", "model", item_id, {"version": payload.version})
     return {"id": item_id, **payload.model_dump()}
 
 
@@ -1093,7 +1129,20 @@ def admin_evaluations(_: dict[str, Any] = Depends(admin_user)) -> dict[str, Any]
     report_path = __import__("pathlib").Path(__file__).parents[1] / "models" / "plant_health.evaluation.json"
     if not report_path.exists():
         raise HTTPException(503, "Model evaluation report is not available; run scripts/evaluate.py first")
-    return {"metrics": ["accuracy", "top3_accuracy", "macro_precision", "macro_recall", "macro_f1"], "evaluation": __import__("json").loads(report_path.read_text())}
+    evaluation = __import__("json").loads(report_path.read_text())
+    model_info = diagnosis_service.info()
+    if (
+        evaluation.get("checkpoint_sha256") != model_info.get("checkpoint_sha256")
+        or model_info.get("checkpoint_current") is not True
+        or evaluation.get("dataset") != "PlantVillage official test"
+        or not evaluation.get("confusion_matrix")
+        or not evaluation.get("per_class")
+    ):
+        raise HTTPException(503, "A fresh, detailed PlantVillage test evaluation for the active checkpoint is not available")
+    return {
+        "metrics": ["accuracy", "top3_accuracy", "macro_precision", "macro_recall", "macro_f1", "weighted_f1"],
+        "evaluation": evaluation,
+    }
 
 
 @app.post("/api/v1/qa")

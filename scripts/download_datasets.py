@@ -25,7 +25,7 @@ def _already_complete(name: str, target: Path) -> bool:
         expected = 54305
     else:
         count = _image_count(target / "train") + _image_count(target / "test")
-        expected = 2579
+        expected = 2578
     if count >= expected:
         print(f"{name}: {count} source images already present; leaving the working tree unchanged.")
         return True
@@ -75,6 +75,7 @@ def _windows_safe_paths(paths: list[bytes]) -> list[bytes]:
 
 
 def _checkout_plantdoc(target: Path) -> None:
+    _run_git(target, "-c", "core.protectNTFS=false", "read-tree", "HEAD")
     entries = _run_git(
         target,
         "ls-tree",

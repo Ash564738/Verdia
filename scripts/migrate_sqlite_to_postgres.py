@@ -36,13 +36,21 @@ def copy_table(source: sqlite3.Connection, target: psycopg.Connection, table: st
         return 0
     if not rows:
         return 0
+    boolean_columns = {"is_active", "is_read", "completed"}
+    converted_rows = []
+    for row in rows:
+        values = list(row)
+        for index, column in enumerate(columns):
+            if column in boolean_columns and values[index] is not None:
+                values[index] = bool(values[index])
+        converted_rows.append(tuple(values))
     placeholders = ", ".join(["%s"] * len(columns))
     column_sql = ", ".join(columns)
     with target.cursor() as cursor:
         cursor.executemany(
             f"INSERT INTO {table} ({column_sql}) VALUES ({placeholders}) "
             "ON CONFLICT DO NOTHING",
-            [tuple(row) for row in rows],
+            converted_rows,
         )
     return len(rows)
 

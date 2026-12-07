@@ -49,8 +49,18 @@ def group_id(path: Path, label: str, leaf_map: dict[str, list[str]]) -> tuple[st
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset-root", type=Path, default=Path("data/plantvillage"))
-    parser.add_argument("--output-dir", type=Path, default=Path("data/prepared/plantvillage"))
+    parser.add_argument(
+        "--dataset-root",
+        type=Path,
+        default=Path("data/plantvillage"),
+        help="PlantVillage checkout root; training images are read from its raw/color directory",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("data/prepared/plantvillage"),
+        help="Output folder for the PlantVillage train/validation/internal-test manifest",
+    )
     parser.add_argument("--validation-fraction", type=float, default=0.1)
     args = parser.parse_args()
     if not 0 < args.validation_fraction < 0.5:

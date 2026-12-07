@@ -97,7 +97,7 @@ def main() -> None:
             writer = csv.DictWriter(stream, fieldnames=["path", "label", "width", "height", "mode", "sha256"])
             writer.writeheader()
             writer.writerows(audit["manifest"])
-    print(json.dumps({"plantdoc": report["plantdoc"], "plantvillage_color": report["plantvillage_color"], "cross_dataset_duplicate_groups": len(cross_dataset_duplicates)}, indent=2, ensure_ascii=False)[:12000])
+    print(json.dumps({"plantdoc": report["plantdoc"], "plantvillage_color": report["plantvillage_color"], "cross_dataset_duplicate_groups": len(cross_dataset_duplicates)}, indent=2, ensure_ascii=True)[:12000])
 
 
 if __name__ == "__main__":

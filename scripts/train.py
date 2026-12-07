@@ -58,6 +58,22 @@ def make_model(torch, models, nn, architecture: str, class_count: int, pretraine
     return model
 
 
+def manifest_dataset(row: dict[str, str]) -> str:
+    source = row.get("source") or ""
+    dataset = row.get("dataset") or ""
+    source_family = "PlantVillage" if source.startswith("PlantVillage") else "PlantDoc" if source.startswith("PlantDoc") else None
+    dataset_family = "PlantVillage" if dataset == "PlantVillage Color" else "PlantDoc" if dataset == "PlantDoc" else None
+    if source and source_family is None:
+        raise SystemExit(f"Unsupported manifest source: {source!r}")
+    if dataset and dataset_family is None:
+        raise SystemExit(f"Unsupported manifest dataset: {dataset!r}")
+    if source_family and dataset_family and source_family != dataset_family:
+        raise SystemExit(f"Manifest source and dataset disagree: source={source!r}, dataset={dataset!r}")
+    if source_family or dataset_family:
+        return source_family or dataset_family or ""
+    raise SystemExit(f"Unsupported training source in manifest: source={source!r}, dataset={dataset!r}")
+
+
 def train(manifest: Path, output: Path, epochs: int, batch_size: int, architecture: str, image_size: int, freeze_epochs: int, log_interval: int, log_file: Path, log_level: str, max_per_class: int, resume: bool, class_weighting: str, patience: int, selection_metric: str) -> None:
     configure_logging(log_file, log_level)
     logger = logging.getLogger("smart-plant-care.training")
@@ -85,6 +101,29 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         torch.cuda.manual_seed_all(42)
     # Test rows are discarded before class-map construction or image loading.
     rows = [row for row in csv.DictReader(manifest.open(encoding="utf-8", newline="")) if row["split"] in {"train", "validation"}]
+    plantvillage_train_labels = {
+        row.get("canonical_label") or row["label"]
+        for row in rows
+        if row["split"] == "train" and manifest_dataset(row) == "PlantVillage"
+    }
+    plantvillage_validation_labels = {
+        row.get("canonical_label") or row["label"]
+        for row in rows
+        if row["split"] == "validation" and manifest_dataset(row) == "PlantVillage"
+    }
+    plantdoc_labels = {
+        row.get("canonical_label") or row["label"]
+        for row in rows
+        if manifest_dataset(row) == "PlantDoc"
+    }
+    if not plantvillage_train_labels or not plantvillage_validation_labels:
+        raise SystemExit("Training requires PlantVillage train and validation rows; PlantDoc cannot be the primary dataset")
+    overlapping_plantdoc = plantdoc_labels & plantvillage_train_labels
+    if overlapping_plantdoc:
+        raise SystemExit(
+            "PlantDoc train/validation rows may only add classes absent from PlantVillage; "
+            f"overlapping classes: {sorted(overlapping_plantdoc)}"
+        )
     class_by_index: dict[int, str] = {}
     for row in rows:
         label = row.get("canonical_label") or row.get("label")
@@ -98,6 +137,13 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     if sorted(class_by_index) != list(range(len(class_by_index))):
         raise SystemExit("Manifest class_index values must be unique and contiguous from zero")
     classes = [class_by_index[index] for index in range(len(class_by_index))]
+    registry_path = PROJECT_ROOT / "data" / "registry" / "canonical_classes.csv"
+    with registry_path.open(encoding="utf-8-sig", newline="") as stream:
+        registry_rows = list(csv.DictReader(stream))
+    registry_rows.sort(key=lambda row: int(row["class_index"]))
+    registry_classes = [row["model_label"] for row in registry_rows]
+    if classes != registry_classes:
+        raise SystemExit("Manifest class order does not exactly match data/registry/canonical_classes.csv")
     class_to_index = {label: index for index, label in enumerate(classes)}
     training_sample_ids = sorted(
         "|".join((row["split"], row.get("sha256", ""), row.get("path", ""), row.get("canonical_label") or row.get("label", "")))
@@ -255,7 +301,10 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             f1s = [2 * p * r / (p + r) if p + r else 0 for p, r in zip(precisions, recalls)]
             record[f"{split}_loss"] = loss_sum / max(total, 1)
             record[f"{split}_accuracy"] = correct / max(total, 1)
+            record[f"{split}_macro_precision"] = sum(precisions) / len(precisions)
+            record[f"{split}_macro_recall"] = sum(recalls) / len(recalls)
             record[f"{split}_macro_f1"] = sum(f1s) / len(f1s)
+            record[f"{split}_weighted_f1"] = sum(f1 * support for f1, support in zip(f1s, true_counts)) / max(total, 1)
             for source, pairs in source_predictions.items():
                 present = [i for i, support in enumerate([sum(t == i for t, _ in pairs) for i in range(len(classes))]) if support]
                 source_f1 = []
@@ -362,7 +411,12 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Train a transfer learning classifier; choose checkpoints on a declared validation macro-F1 metric.")
-    parser.add_argument("--manifest", type=Path, required=True, help="CSV produced by prepare_training_data.py")
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        required=True,
+        help="Prepared dataset manifest; train/validation rows only are used, and PlantDoc may add registered classes absent from PlantVillage",
+    )
     parser.add_argument("--output", type=Path, default=Path("models/plant_health.pt"))
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--freeze-epochs", type=int, default=2)

@@ -120,7 +120,8 @@ def main() -> None:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
-    print(f"Manifest: {target}; rows={len(rows)}")
+    target_text = str(target).encode("ascii", "backslashreplace").decode("ascii")
+    print(f"Manifest: {target_text}; rows={len(rows)}")
 
 
 if __name__ == "__main__":

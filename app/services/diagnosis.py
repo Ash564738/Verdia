@@ -29,12 +29,18 @@ class DiagnosisService:
         self._labels = ["healthy", "apple_scab", "tomato_early_blight", "potato_late_blight"]
         self._class_registry: dict[str, dict[str, str]] = {}
         self._registry_version = "unavailable"
+        self._checkpoint_path: Path | None = None
+        self._checkpoint_signature: tuple[int, int] | None = None
+        self._checkpoint_sha256: str | None = None
 
     def load(self) -> None:
         checkpoint = Path(__file__).parents[2] / "models" / "plant_health.pt"
         state_checkpoint = checkpoint.with_suffix(".pth")
         labels_file = checkpoint.with_suffix(".labels.txt")
         metadata_file = checkpoint.with_suffix(".metadata.json")
+        self._checkpoint_path = None
+        self._checkpoint_signature = None
+        self._checkpoint_sha256 = None
         metadata: dict[str, Any] = {}
         logger.info("model_load_started torchscript_exists=%s state_dict_exists=%s labels_exists=%s metadata_exists=%s", checkpoint.exists(), state_checkpoint.exists(), labels_file.exists(), metadata_file.exists())
         if labels_file.exists():
@@ -105,6 +111,10 @@ class DiagnosisService:
             expected_fingerprint = metadata.get("checkpoint_sha256")
             if expected_fingerprint and str(expected_fingerprint).lower() != fingerprint.lower():
                 raise ValueError("Checkpoint SHA-256 does not match its model metadata")
+            checkpoint_stat = actual_path.stat()
+            self._checkpoint_path = actual_path
+            self._checkpoint_signature = (checkpoint_stat.st_mtime_ns, checkpoint_stat.st_size)
+            self._checkpoint_sha256 = fingerprint
             logger.info("model_load_succeeded source=%s architecture=%s version=%s class_count=%s image_size=%s threshold=%.6f checkpoint_bytes=%s checkpoint_sha256=%s", "pytorch_state_dict" if state_checkpoint.exists() else "torchscript", metadata.get("architecture", "unknown"), self._model_version, len(self._labels), self._input_size, self._confidence_threshold, actual_path.stat().st_size, fingerprint)
         except Exception as exc:
             self.model_status = f"checkpoint_unavailable:{type(exc).__name__}"
@@ -116,16 +126,27 @@ class DiagnosisService:
         """Non-secret model and runtime diagnostics for the model info endpoint."""
         root = Path(__file__).parents[2]
         checkpoint = root / "models" / "plant_health.pt"
-        state_checkpoint = checkpoint.with_suffix(".pth")
         metadata_path = checkpoint.with_suffix(".metadata.json")
         training_path = checkpoint.with_suffix(".training.json")
         evaluation_path = checkpoint.with_suffix(".evaluation.json")
         metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.exists() else {}
         training = json.loads(training_path.read_text(encoding="utf-8")) if training_path.exists() else {}
         evaluation = json.loads(evaluation_path.read_text(encoding="utf-8")) if evaluation_path.exists() else {}
-        active_path = state_checkpoint if self._model is not None and state_checkpoint.exists() else checkpoint
+        active_path = self._checkpoint_path if self._model is not None and self._checkpoint_path else checkpoint
         import torch
 
+        active_checkpoint_sha256 = self._checkpoint_sha256 if self._model is not None else None
+        checkpoint_current = False
+        if self._model is not None and self._checkpoint_signature is not None and active_path.exists():
+            active_stat = active_path.stat()
+            checkpoint_current = (active_stat.st_mtime_ns, active_stat.st_size) == self._checkpoint_signature
+        evaluation_is_current = (
+            checkpoint_current
+            and evaluation.get("checkpoint_sha256") == active_checkpoint_sha256
+            and evaluation.get("dataset") == "PlantVillage official test"
+            and bool(evaluation.get("confusion_matrix"))
+            and bool(evaluation.get("per_class"))
+        )
         return {
             "status": self.model_status,
             "loaded": self._model is not None and self._transform is not None,
@@ -138,14 +159,15 @@ class DiagnosisService:
             "confidence_threshold": self._confidence_threshold,
             "checkpoint": active_path.name if active_path.exists() else None,
             "checkpoint_bytes": active_path.stat().st_size if active_path.exists() else None,
-            "checkpoint_sha256": hashlib.sha256(active_path.read_bytes()).hexdigest() if active_path.exists() else None,
+            "checkpoint_sha256": active_checkpoint_sha256,
+            "checkpoint_current": checkpoint_current,
             "torch_version": torch.__version__,
             "cuda_available": torch.cuda.is_available(),
             "training_complete": training.get("complete"),
             "completed_epochs": training.get("completed_epochs"),
             "requested_epochs": training.get("requested_epochs"),
-            "plantvillage_test_accuracy": evaluation.get("accuracy"),
-            "plantvillage_test_macro_f1": evaluation.get("macro_f1"),
+            "plantvillage_test_accuracy": evaluation.get("accuracy") if evaluation_is_current else None,
+            "plantvillage_test_macro_f1": evaluation.get("macro_f1") if evaluation_is_current else None,
         }
 
     @staticmethod
@@ -376,6 +398,14 @@ class DiagnosisService:
     def require_model(self) -> None:
         if self._model is None or self._transform is None:
             raise RuntimeError("A trained model checkpoint is not available. Deploy models/plant_health.pt before enabling diagnosis.")
+        if self._checkpoint_path is None or self._checkpoint_signature is None:
+            raise RuntimeError("The loaded model checkpoint has no verified file signature")
+        try:
+            checkpoint_stat = self._checkpoint_path.stat()
+        except OSError as exc:
+            raise RuntimeError("The loaded model checkpoint is no longer available; restart the backend after deployment") from exc
+        if (checkpoint_stat.st_mtime_ns, checkpoint_stat.st_size) != self._checkpoint_signature:
+            raise RuntimeError("The model checkpoint changed after startup; restart the backend to load the latest model")
 
     def explain(self, image: Image.Image, target: int) -> dict[str, Any]:
         """Create Grad-CAM when a hookable PyTorch checkpoint is available."""

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import logging
+import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -190,6 +191,13 @@ def init_db() -> None:
                 architecture TEXT, dataset_version TEXT, class_count INTEGER,
                 weights_path TEXT, preprocessing_config TEXT, threshold_config TEXT
             );
+            CREATE TABLE IF NOT EXISTS model_evaluations (
+                id TEXT PRIMARY KEY, model_version_id TEXT NOT NULL,
+                dataset TEXT NOT NULL, accuracy REAL, top3_accuracy REAL,
+                macro_precision REAL, macro_recall REAL, macro_f1 REAL,
+                weighted_f1 REAL, cross_domain_macro_f1 REAL, ood_auroc REAL,
+                confusion_matrix TEXT, created_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS roles (
                 id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL
             );
@@ -244,6 +252,10 @@ def init_db() -> None:
             evaluation = json.loads(model_evaluation_path.read_text(encoding="utf-8")) if model_evaluation_path.exists() else {}
             threshold = json.loads(model_threshold_path.read_text(encoding="utf-8")) if model_threshold_path.exists() else {}
             version = str(model_metadata.get("version", "unknown"))
+            db.execute(
+                "UPDATE model_versions SET status='archived' WHERE status='active' AND version<>?",
+                (version,),
+            )
             db.execute(
                 "INSERT INTO model_versions (id,name,version,status,metrics,created_at,architecture,dataset_version,class_count,weights_path,preprocessing_config,threshold_config) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(version) DO UPDATE SET status=excluded.status,metrics=excluded.metrics,architecture=excluded.architecture,dataset_version=excluded.dataset_version,class_count=excluded.class_count,weights_path=excluded.weights_path,preprocessing_config=excluded.preprocessing_config,threshold_config=excluded.threshold_config",
                 (
