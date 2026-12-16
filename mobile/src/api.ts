@@ -84,11 +84,11 @@ export async function apiRequest<T>(
     const reason = error instanceof Error ? `: ${error.message}` : "";
     if (reason.includes("Unsupported FormDataPart implementation")) {
       throw new Error(
-        "Không thể đóng gói ảnh để tải lên. Hãy chọn lại ảnh từ thư viện hoặc chụp ảnh mới.",
+        "Unable to prepare the image for upload. Choose it again from your library or take a new photo.",
       );
     }
     throw new Error(
-      `Không kết nối được API tại ${API_BASE_URL}${reason}. Kiểm tra địa chỉ API và kết nối mạng.`,
+      `Could not connect to the API at ${API_BASE_URL}${reason}. Check the API address and your network connection.`,
     );
   }
 
@@ -109,7 +109,7 @@ export async function apiRequest<T>(
         ? detail
         : Array.isArray(detail)
           ? detail.map((item) => item.msg ?? String(item)).join(", ")
-          : `Yêu cầu thất bại (${response.status})`;
+          : `Request failed (${response.status})`;
     throw new ApiError(message, response.status);
   }
   return data as T;

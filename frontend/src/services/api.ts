@@ -36,7 +36,7 @@ export async function apiRequest<T>(
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) clearSession();
-    throw new ApiError(response.status, data.detail ?? data.message ?? "Yêu cầu thất bại");
+    throw new ApiError(response.status, data.detail ?? data.message ?? "Request failed");
   }
   return data as T;
 }

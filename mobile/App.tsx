@@ -1,8 +1,10 @@
 import * as ImagePicker from "expo-image-picker";
 import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import {
+  Animated,
   ActivityIndicator,
   Alert,
   Image,
@@ -38,6 +40,8 @@ type Tab =
   | "diseases"
   | "profile"
   | "admin";
+type TabIconName = keyof typeof Ionicons.glyphMap;
+type TabItem = { key: Tab; label: string; icon: TabIconName; activeIcon: TabIconName };
 type HistoryItem = ApiDiagnosis & { diagnosis_id?: string };
 type Dashboard = {
   total_plants: number;
@@ -63,25 +67,31 @@ type NotificationItem = {
 };
 
 const TOKEN_KEY = "smart-plant-care-token";
-const tabs: Array<{ key: Tab; label: string }> = [
-  { key: "home", label: "Tổng quan" },
-  { key: "diagnose", label: "Chẩn đoán" },
-  { key: "history", label: "Lịch sử" },
-  { key: "plants", label: "Cây của tôi" },
-  { key: "care", label: "Chăm sóc" },
-  { key: "notifications", label: "Thông báo" },
-  { key: "qa", label: "Hỏi đáp" },
-  { key: "diseases", label: "Bệnh cây" },
-  { key: "profile", label: "Tài khoản" },
+const tabs: TabItem[] = [
+  { key: "plants", label: "My plants", icon: "leaf-outline", activeIcon: "leaf" },
+  { key: "history", label: "History", icon: "time-outline", activeIcon: "time" },
+  { key: "home", label: "Overview", icon: "home-outline", activeIcon: "home" },
+  { key: "care", label: "Care schedule", icon: "water-outline", activeIcon: "water" },
+  { key: "diagnose", label: "Diagnosis", icon: "camera-outline", activeIcon: "camera" },
+  { key: "notifications", label: "Notifications", icon: "notifications-outline", activeIcon: "notifications" },
+  { key: "qa", label: "Help", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
+  { key: "diseases", label: "Diseases", icon: "medkit-outline", activeIcon: "medkit" },
+  { key: "profile", label: "Profile", icon: "person-outline", activeIcon: "person" },
 ];
+const primaryTabKeys = new Set<Tab>(["plants", "history", "home", "care"]);
+const primaryTabs = tabs.filter((item) => primaryTabKeys.has(item.key));
 
 export default function App() {
   const [token, setToken] = useState("");
   const [user, setUser] = useState<ApiUser | null>(null);
   const [tab, setTab] = useState<Tab>("home");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [booting, setBooting] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notificationError, setNotificationError] = useState("");
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [plants, setPlants] = useState<ApiPlant[]>([]);
   const [species, setSpecies] = useState<ApiPlantSpecies[]>([]);
@@ -92,8 +102,9 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const visibleTabs =
     user?.role === "ADMIN"
-      ? [...tabs, { key: "admin" as const, label: "Quản trị" }]
+      ? [...tabs, { key: "admin" as const, label: "Admin", icon: "shield-checkmark-outline", activeIcon: "shield-checkmark" } satisfies TabItem]
       : tabs;
+  const unreadNotificationCount = notifications.filter((item) => !item.is_read).length;
 
   useEffect(() => {
     let active = true;
@@ -132,6 +143,8 @@ export default function App() {
 
   async function loadWorkspace(sessionToken: string) {
     setLoading(true);
+    setNotificationsLoading(true);
+    setNotificationError("");
     setError("");
     const results = await Promise.allSettled([
       apiRequest<Dashboard>("/api/v1/analytics/dashboard", sessionToken),
@@ -150,7 +163,12 @@ export default function App() {
     if (results[4].status === "fulfilled") setDiseases(results[4].value);
     if (results[5].status === "fulfilled") setCareLogs(results[5].value);
     if (results[6].status === "fulfilled") setReminders(results[6].value);
-    if (results[7].status === "fulfilled") setNotifications(results[7].value);
+    if (results[7].status === "fulfilled") {
+      setNotifications(results[7].value);
+    } else {
+      setNotificationError(errorMessage(results[7].reason));
+    }
+    setNotificationsLoading(false);
     const failed = results.find(
       (result): result is PromiseRejectedResult => result.status === "rejected",
     );
@@ -159,7 +177,7 @@ export default function App() {
         await SecureStore.deleteItemAsync(TOKEN_KEY);
         setToken("");
         setUser(null);
-        setError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        setError("Your session has expired. Please log in again.");
       } else {
         setError(errorMessage(failed.reason));
       }
@@ -198,11 +216,30 @@ export default function App() {
     setCareLogs([]);
     setReminders([]);
     setNotifications([]);
+    setNotificationsOpen(false);
+    setMenuOpen(false);
+    setNotificationError("");
     setError("");
   }
 
+  async function markNotificationRead(id: string) {
+    setNotificationError("");
+    try {
+      await apiRequest(
+        `/api/v1/notifications/${encodeURIComponent(id)}/read`,
+        token,
+        { method: "POST" },
+      );
+      setNotifications((current) =>
+        current.map((item) => (item.id === id ? { ...item, is_read: true } : item)),
+      );
+    } catch (reason) {
+      setNotificationError(errorMessage(reason));
+    }
+  }
+
   if (booting) {
-    return <LoadingScreen label="Đang kiểm tra phiên đăng nhập..." />;
+    return <LoadingScreen label="Checking your session..." />;
   }
   if (!token || !user) {
     return (
@@ -222,12 +259,40 @@ export default function App() {
           <Text style={styles.brand}>SMART PLANT CARE</Text>
           <Text style={styles.headerTitle}>{tabTitle(tab)}</Text>
         </View>
+        <View style={styles.notificationHeaderWrap}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+            accessibilityState={{ expanded: notificationsOpen, selected: notificationsOpen }}
+            onPress={() => {
+              setNotificationsOpen((open) => !open);
+              setMenuOpen(false);
+            }}
+            style={[
+              styles.notificationHeaderButton,
+              notificationsOpen && styles.notificationHeaderButtonSelected,
+            ]}
+          >
+            <Ionicons
+              name={notificationsOpen ? "notifications" : "notifications-outline"}
+              size={20}
+              color={palette.green}
+            />
+            {unreadNotificationCount > 0 ? (
+              <View style={styles.notificationCount}>
+                <Text style={styles.notificationCountText}>
+                  {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        </View>
         <Pressable
           accessibilityRole="button"
           onPress={() => void loadWorkspace(token)}
           style={styles.refreshButton}
         >
-          <Text style={styles.refreshText}>Làm mới</Text>
+          <Text style={styles.refreshText}>Refresh</Text>
         </Pressable>
       </View>
       {error ? (
@@ -298,35 +363,225 @@ export default function App() {
           <AdminScreen token={token} />
         )}
       </ScrollView>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.tabBar}
-        contentContainerStyle={styles.tabBarContent}
-      >
-        {visibleTabs.map((item) => (
+      {notificationsOpen ? (
+        <View style={styles.notificationsOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close notifications"
+            style={StyleSheet.absoluteFill}
+            onPress={() => setNotificationsOpen(false)}
+          />
+          <View style={styles.notificationPopover}>
+            <View style={styles.notificationPopoverHeading}>
+              <Text style={styles.notificationPopoverTitle}>Notifications</Text>
+              <Text style={styles.notificationPopoverCount}>
+                {unreadNotificationCount
+                  ? `${unreadNotificationCount} new`
+                  : "You're all caught up"}
+              </Text>
+            </View>
+            {notificationError ? (
+              <Text style={styles.notificationFeedbackError}>{notificationError}</Text>
+            ) : null}
+            {notificationsLoading ? (
+              <Text style={styles.notificationFeedback}>Loading notifications...</Text>
+            ) : notifications.length ? (
+              <ScrollView
+                style={styles.notificationList}
+                showsVerticalScrollIndicator={false}
+              >
+                {notifications.slice(0, 6).map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.title || "Plant care reminder"}${item.is_read ? "" : ", unread"}`}
+                    onPress={() => {
+                      if (!item.is_read) void markNotificationRead(item.id);
+                    }}
+                    style={[
+                      styles.notificationPreview,
+                      !item.is_read && styles.notificationPreviewUnread,
+                    ]}
+                  >
+                    <View style={styles.notificationPreviewIcon}>
+                      <Ionicons name="notifications-outline" size={18} color={palette.green} />
+                    </View>
+                    <View style={styles.notificationPreviewCopy}>
+                      <Text numberOfLines={1} style={styles.notificationPreviewTitle}>
+                        {item.title || "Plant care reminder"}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.notificationPreviewMessage}>
+                        {item.message || item.body || ""}
+                      </Text>
+                      <Text style={styles.notificationPreviewDate}>
+                        {item.created_at
+                          ? new Date(item.created_at).toLocaleString("en-US")
+                          : ""}
+                      </Text>
+                    </View>
+                    {!item.is_read ? <View style={styles.notificationUnreadDot} /> : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : (
+              <Text style={styles.notificationFeedback}>
+                {notificationError
+                  ? "Unable to load notifications."
+                  : "You don't have any notifications yet."}
+              </Text>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setTab("notifications");
+                setNotificationsOpen(false);
+              }}
+              style={styles.notificationAllButton}
+            >
+              <Text style={styles.notificationAllButtonText}>View all notifications</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+      {menuOpen ? (
+        <View style={styles.menuOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close menu"
+            style={StyleSheet.absoluteFill}
+            onPress={() => setMenuOpen(false)}
+          />
+          <View style={styles.moreMenu}>
+            <Text style={styles.moreMenuTitle}>More</Text>
+            <ScrollView
+              style={styles.moreMenuList}
+              showsVerticalScrollIndicator={false}
+            >
+              {visibleTabs.filter((item) => !primaryTabKeys.has(item.key)).map((item) => (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ selected: tab === item.key }}
+                  onPress={() => {
+                    setTab(item.key);
+                    setMenuOpen(false);
+                    setError("");
+                  }}
+                  style={[
+                    styles.moreMenuItem,
+                    tab === item.key && styles.moreMenuItemSelected,
+                  ]}
+                >
+                  <AnimatedNavIcon
+                    active={tab === item.key}
+                    icon={item.icon}
+                    activeIcon={item.activeIcon}
+                    color={tab === item.key ? palette.green : palette.muted}
+                    size={21}
+                  />
+                  <Text
+                    style={[
+                      styles.moreMenuItemText,
+                      tab === item.key && styles.moreMenuItemTextSelected,
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      ) : null}
+      <View style={styles.tabBar}>
+        {primaryTabs.map((item) => (
           <Pressable
             key={item.key}
             accessibilityRole="button"
+            accessibilityLabel={item.label}
+            accessibilityHint={`Open ${item.label}`}
             accessibilityState={{ selected: tab === item.key }}
             onPress={() => {
               setTab(item.key);
+              setMenuOpen(false);
+              setNotificationsOpen(false);
               setError("");
             }}
-            style={[styles.tabItem, tab === item.key && styles.tabItemSelected]}
+            style={[
+              styles.tabItem,
+              !menuOpen && tab === item.key && styles.tabItemSelected,
+            ]}
           >
-            <Text
-              style={[
-                styles.tabText,
-                tab === item.key && styles.tabTextSelected,
-              ]}
-            >
-              {item.label}
-            </Text>
+            <AnimatedNavIcon
+              active={!menuOpen && tab === item.key}
+              icon={item.icon}
+              activeIcon={item.activeIcon}
+              color={!menuOpen && tab === item.key ? palette.green : palette.muted}
+              size={24}
+            />
           </Pressable>
         ))}
-      </ScrollView>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="More options"
+          accessibilityHint="Open additional pages"
+          accessibilityState={{
+            expanded: menuOpen,
+            selected: menuOpen || !primaryTabKeys.has(tab),
+          }}
+          onPress={() => {
+            setMenuOpen((open) => !open);
+            setNotificationsOpen(false);
+          }}
+          style={[
+            styles.tabItem,
+            (menuOpen || !primaryTabKeys.has(tab)) && styles.tabItemSelected,
+          ]}
+        >
+          <AnimatedNavIcon
+            active={menuOpen || !primaryTabKeys.has(tab)}
+            icon="menu-outline"
+            activeIcon="menu"
+            color={menuOpen || !primaryTabKeys.has(tab) ? palette.green : palette.muted}
+            size={25}
+          />
+        </Pressable>
+      </View>
     </SafeAreaView>
+  );
+}
+
+function AnimatedNavIcon({
+  active,
+  icon,
+  activeIcon,
+  color,
+  size,
+}: {
+  active: boolean;
+  icon: TabIconName;
+  activeIcon: TabIconName;
+  color: string;
+  size: number;
+}) {
+  const scale = useRef(new Animated.Value(active ? 1.12 : 1)).current;
+
+  useEffect(() => {
+    const animation = Animated.spring(scale, {
+      toValue: active ? 1.12 : 1,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 5,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [active, scale]);
+
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Ionicons name={active ? activeIcon : icon} size={size} color={color} />
+    </Animated.View>
   );
 }
 
@@ -343,6 +598,7 @@ function AuthScreen({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
 
@@ -373,14 +629,14 @@ function AuthScreen({
           <Text style={styles.authMark}>🌱</Text>
           <Text style={styles.brand}>SMART PLANT CARE AI</Text>
           <Text style={styles.authTitle}>
-            {register ? "Tạo tài khoản" : "Chăm cây thông minh"}
+            {register ? "Create your account" : "Smart plant care"}
           </Text>
           <Text style={styles.bodyText}>
-            Đăng nhập để theo dõi cây và phân tích ảnh lá bằng AI.
+            Log in to track your plants and analyze leaf photos with AI.
           </Text>
           {register ? (
             <Field
-              label="Họ và tên"
+              label="Full name"
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
@@ -394,19 +650,21 @@ function AuthScreen({
             autoCapitalize="none"
           />
           <Field
-            label="Mật khẩu"
+            label="Password"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            passwordVisible={passwordVisible}
+            onTogglePassword={() => setPasswordVisible((visible) => !visible)}
           />
           {register ? (
-            <Text style={styles.hint}>Mật khẩu cần ít nhất 8 ký tự.</Text>
+            <Text style={styles.hint}>Use at least 8 characters.</Text>
           ) : null}
           {localError || error ? (
             <Text style={styles.errorText}>{localError || error}</Text>
           ) : null}
           <PrimaryButton
-            label={busy ? "Đang xử lý..." : register ? "Đăng ký" : "Đăng nhập"}
+            label={busy ? "Please wait..." : register ? "Create account" : "Log in"}
             disabled={busy || !email || !password || (register && !name)}
             onPress={() => void submit()}
           />
@@ -419,7 +677,7 @@ function AuthScreen({
             style={styles.authSwitch}
           >
             <Text style={styles.linkText}>
-              {register ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Đăng ký"}
+              {register ? "Already have an account? Log in" : "New here? Create an account"}
             </Text>
           </Pressable>
         </ScrollView>
@@ -443,25 +701,25 @@ function HomeScreen({
 }) {
   return (
     <View>
-      <Text style={styles.eyebrow}>XIN CHÀO</Text>
+      <Text style={styles.eyebrow}>WELCOME</Text>
       <Text style={styles.screenTitle}>{user.name}</Text>
       <Text style={styles.bodyText}>
-        Theo dõi sức khỏe cây và lưu lại từng lần kiểm tra.
+        Monitor plant health and keep a record of every check.
       </Text>
-      <PrimaryButton label="Chụp ảnh để chẩn đoán" onPress={onDiagnose} />
+      <PrimaryButton label="Take a photo to diagnose" onPress={onDiagnose} />
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       <View style={styles.statGrid}>
-        <StatCard label="Cây đang theo dõi" value={dashboard?.total_plants} />
-        <StatCard label="Lượt chẩn đoán" value={dashboard?.total_predictions} />
-        <StatCard label="Khỏe mạnh" value={dashboard?.healthy_plants} />
-        <StatCard label="Có dấu hiệu bệnh" value={dashboard?.diseased_plants} />
+        <StatCard label="Plants tracked" value={dashboard?.total_plants} />
+        <StatCard label="Diagnoses" value={dashboard?.total_predictions} />
+        <StatCard label="Healthy" value={dashboard?.healthy_plants} />
+        <StatCard label="Possible disease" value={dashboard?.diseased_plants} />
       </View>
-      <SectionTitle title="Chẩn đoán gần đây" />
+      <SectionTitle title="Recent diagnoses" />
       {history.slice(0, 3).map((item) => (
         <DiagnosisCard key={item.id} item={item} />
       ))}
       {!history.length && !loading ? (
-        <EmptyState text="Chưa có chẩn đoán. Hãy chụp ảnh lá đầu tiên." />
+        <EmptyState text="No diagnoses yet. Take your first leaf photo to get started." />
       ) : null}
     </View>
   );
@@ -491,13 +749,13 @@ function DiagnosisScreen({
     if (camera) {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
-        setError("Cần cấp quyền camera để chụp ảnh.");
+        setError("Camera access is required to take a photo.");
         return;
       }
     } else {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        setError("Cần cấp quyền thư viện ảnh để chọn ảnh.");
+        setError("Photo library access is required to choose an image.");
         return;
       }
     }
@@ -515,7 +773,7 @@ function DiagnosisScreen({
     if (!response.canceled && response.assets[0]) {
       const selected = response.assets[0];
       if (selected.fileSize && selected.fileSize > 10 * 1024 * 1024) {
-        setError("Ảnh phải nhỏ hơn 10 MB.");
+        setError("The image must be smaller than 10 MB.");
         return;
       }
       setPhoto(selected);
@@ -525,7 +783,7 @@ function DiagnosisScreen({
 
   async function submit() {
     if (!photo) {
-      setError("Hãy chụp hoặc chọn ảnh lá trước.");
+      setError("Take or choose a leaf photo first.");
       return;
     }
     setBusy(true);
@@ -548,23 +806,23 @@ function DiagnosisScreen({
   return (
     <View>
       <Text style={styles.eyebrow}>AI DISEASE DETECTION</Text>
-      <Text style={styles.screenTitle}>Phân tích lá cây</Text>
+      <Text style={styles.screenTitle}>Leaf analysis</Text>
       <Text style={styles.bodyText}>
-        Chụp ảnh rõ vùng lá bị ảnh hưởng. Chỉ hỗ trợ JPG, PNG hoặc WEBP dưới 10 MB.
+        Take a clear photo of the affected area. JPG, PNG, or WEBP files up to 10 MB are supported.
       </Text>
       <View style={styles.row}>
-        <SecondaryButton label="Mở camera" onPress={() => void choosePhoto(true)} />
-        <SecondaryButton label="Chọn ảnh" onPress={() => void choosePhoto(false)} />
+        <SecondaryButton label="Open camera" onPress={() => void choosePhoto(true)} />
+        <SecondaryButton label="Choose photo" onPress={() => void choosePhoto(false)} />
       </View>
       {photo ? (
         <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="cover" />
       ) : (
-        <EmptyState text="Chưa chọn ảnh lá." />
+        <EmptyState text="No leaf photo selected." />
       )}
-      <SectionTitle title="Loài cây dự kiến (không bắt buộc)" />
+      <SectionTitle title="Expected plant species (optional)" />
       <View style={styles.choiceList}>
         <Choice
-          label="Để AI tự nhận diện"
+          label="Let AI identify it"
           selected={!selectedSpecies}
           onPress={() => setSelectedSpecies("")}
         />
@@ -579,10 +837,10 @@ function DiagnosisScreen({
       </View>
       {plants.length ? (
         <>
-          <SectionTitle title="Gắn với cây đang theo dõi (không bắt buộc)" />
+          <SectionTitle title="Link to a tracked plant (optional)" />
           <View style={styles.choiceList}>
             <Choice
-              label="Không gắn cây"
+              label="Don't link a plant"
               selected={!selectedPlant}
               onPress={() => setSelectedPlant("")}
             />
@@ -601,21 +859,21 @@ function DiagnosisScreen({
         </>
       ) : null}
       <Field
-        label="Ghi chú (không bắt buộc)"
+        label="Notes (optional)"
         value={note}
         onChangeText={setNote}
         multiline
       />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <PrimaryButton
-        label={busy ? "Đang phân tích..." : "Phân tích bằng AI"}
+        label={busy ? "Analyzing..." : "Analyze with AI"}
         onPress={() => void submit()}
         disabled={!photo || busy}
       />
       {result ? <DiagnosisResult result={result} /> : null}
       <Text style={styles.disclaimer}>
-        Kết quả AI chỉ mang tính tham khảo. Nếu ảnh không rõ hoặc cây ngoài phạm vi
-        hỗ trợ, ứng dụng có thể không đưa ra kết luận.
+        AI results are for guidance only. Blurry photos or unsupported plants may
+        not produce a diagnosis.
       </Text>
     </View>
   );
@@ -625,12 +883,12 @@ function DiagnosisResult({ result }: { result: ApiDiagnosis }) {
   const confidence = result.prediction?.confidence ?? result.confidence;
   return (
     <View style={styles.resultCard}>
-      <Text style={styles.eyebrow}>KẾT QUẢ</Text>
+      <Text style={styles.eyebrow}>RESULT</Text>
       <Text style={styles.resultTitle}>
-        {result.disease?.name_vi || result.disease?.name || diagnosisStatus(result.status)}
+        {result.disease?.name || result.disease?.name_vi || diagnosisStatus(result.status)}
       </Text>
       <Text style={styles.bodyText}>
-        Trạng thái: {diagnosisStatus(result.status)} · Độ tin cậy{" "}
+        Status: {diagnosisStatus(result.status)} · Confidence{" "}
         {Math.round((confidence ?? 0) * 100)}%
       </Text>
       {result.message ? <Text style={styles.bodyText}>{result.message}</Text> : null}
@@ -642,7 +900,7 @@ function DiagnosisResult({ result }: { result: ApiDiagnosis }) {
       ))}
       {result.recommendation ? (
         <>
-          <SectionTitle title="Khuyến nghị" />
+          <SectionTitle title="Recommendations" />
           <Text style={styles.bodyText}>{result.recommendation}</Text>
         </>
       ) : null}
@@ -659,11 +917,11 @@ function HistoryScreen({
 }) {
   return (
     <View>
-      <Text style={styles.screenTitle}>Lịch sử chẩn đoán</Text>
+      <Text style={styles.screenTitle}>Diagnosis history</Text>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       {history.map((item) => <DiagnosisCard key={item.id} item={item} />)}
       {!history.length && !loading ? (
-        <EmptyState text="Các lần chẩn đoán của bạn sẽ hiển thị ở đây." />
+        <EmptyState text="Your diagnoses will appear here." />
       ) : null}
     </View>
   );
@@ -689,7 +947,7 @@ function PlantsScreen({
 
   async function createPlant() {
     if (!name.trim() || !selectedSpecies) {
-      setError("Nhập tên cây và chọn loài cây.");
+      setError("Enter a plant name and choose a species.");
       return;
     }
     setBusy(true);
@@ -717,10 +975,10 @@ function PlantsScreen({
   }
 
   async function deletePlant(plant: ApiPlant) {
-    Alert.alert("Xóa cây?", `Bạn có chắc muốn xóa "${plant.name}"?`, [
-      { text: "Hủy", style: "cancel" },
+    Alert.alert("Delete plant?", `Are you sure you want to delete "${plant.name}"?`, [
+      { text: "Cancel", style: "cancel" },
       {
-        text: "Xóa",
+        text: "Delete",
         style: "destructive",
         onPress: () => {
           void apiRequest(
@@ -737,16 +995,16 @@ function PlantsScreen({
 
   return (
     <View>
-      <Text style={styles.screenTitle}>Cây của tôi</Text>
+      <Text style={styles.screenTitle}>My plants</Text>
       <PrimaryButton
-        label={adding ? "Đóng biểu mẫu" : "Thêm cây"}
+        label={adding ? "Close form" : "Add plant"}
         onPress={() => setAdding(!adding)}
       />
       {adding ? (
         <View style={styles.card}>
-          <Field label="Tên cây" value={name} onChangeText={setName} />
-          <Field label="Vị trí (không bắt buộc)" value={location} onChangeText={setLocation} />
-          <SectionTitle title="Chọn loài cây" />
+          <Field label="Plant name" value={name} onChangeText={setName} />
+          <Field label="Location (optional)" value={location} onChangeText={setLocation} />
+          <SectionTitle title="Choose a species" />
           <View style={styles.choiceList}>
             {species.map((item) => (
               <Choice
@@ -759,7 +1017,7 @@ function PlantsScreen({
           </View>
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
           <PrimaryButton
-            label={busy ? "Đang lưu..." : "Lưu cây"}
+            label={busy ? "Saving..." : "Save plant"}
             disabled={busy}
             onPress={() => void createPlant()}
           />
@@ -770,10 +1028,10 @@ function PlantsScreen({
           <Text style={styles.cardTitle}>{plant.name}</Text>
           <Text style={styles.bodyText}>{plant.species}</Text>
           {plant.location ? <Text style={styles.hint}>{plant.location}</Text> : null}
-          <SecondaryButton label="Xóa cây" onPress={() => deletePlant(plant)} />
+          <SecondaryButton label="Delete plant" onPress={() => deletePlant(plant)} />
         </View>
       ))}
-      {!plants.length && !adding ? <EmptyState text="Bạn chưa theo dõi cây nào." /> : null}
+      {!plants.length && !adding ? <EmptyState text="You aren't tracking any plants yet." /> : null}
     </View>
   );
 }
@@ -793,27 +1051,27 @@ function DiseasesScreen({
   );
   return (
     <View>
-      <Text style={styles.screenTitle}>Thư viện bệnh cây</Text>
-      <Field label="Tìm bệnh hoặc cây" value={search} onChangeText={setSearch} />
+      <Text style={styles.screenTitle}>Disease library</Text>
+      <Field label="Search diseases or plants" value={search} onChangeText={setSearch} />
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       {filtered.map((disease) => (
         <View key={disease.id ?? disease.code ?? disease.name} style={styles.card}>
           <Text style={styles.cardTitle}>
-            {disease.name_vi || disease.name || disease.code}
+            {disease.name || disease.name_vi || disease.code}
           </Text>
           {disease.plant?.name ? (
             <Text style={styles.eyebrow}>{disease.plant.name}</Text>
           ) : null}
           {disease.symptoms ? (
-            <Text style={styles.bodyText}>Triệu chứng: {disease.symptoms}</Text>
+            <Text style={styles.bodyText}>Symptoms: {disease.symptoms}</Text>
           ) : null}
           {disease.recommendation ? (
-            <Text style={styles.bodyText}>Khuyến nghị: {disease.recommendation}</Text>
+            <Text style={styles.bodyText}>Recommendations: {disease.recommendation}</Text>
           ) : null}
         </View>
       ))}
       {!filtered.length && !loading ? (
-        <EmptyState text="Không tìm thấy bệnh phù hợp." />
+        <EmptyState text="No matching diseases found." />
       ) : null}
     </View>
   );
@@ -848,7 +1106,7 @@ function ProfileScreen({
         body: JSON.stringify({ name: name.trim() }),
       });
       onUserUpdate(updated);
-      setMessage("Đã cập nhật hồ sơ.");
+      setMessage("Profile updated.");
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -858,32 +1116,32 @@ function ProfileScreen({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.eyebrow}>TÀI KHOẢN</Text>
-      <Field label="Họ và tên" value={name} onChangeText={setName} />
+      <Text style={styles.eyebrow}>ACCOUNT</Text>
+      <Field label="Full name" value={name} onChangeText={setName} />
       <Text style={styles.bodyText}>{user.email}</Text>
-      <Text style={styles.hint}>Vai trò: {user.role}</Text>
+      <Text style={styles.hint}>Role: {user.role}</Text>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       {message ? <Text style={styles.successText}>{message}</Text> : null}
       <PrimaryButton
-        label={busy ? "Đang lưu..." : "Lưu hồ sơ"}
+        label={busy ? "Saving..." : "Save profile"}
         disabled={busy || !name.trim()}
         onPress={() => void saveProfile()}
       />
-      <SectionTitle title="Đổi mật khẩu" />
+      <SectionTitle title="Change password" />
       <Field
-        label="Mật khẩu hiện tại"
+        label="Current password"
         value={currentPassword}
         onChangeText={setCurrentPassword}
         secureTextEntry
       />
       <Field
-        label="Mật khẩu mới (ít nhất 8 ký tự)"
+        label="New password (at least 8 characters)"
         value={newPassword}
         onChangeText={setNewPassword}
         secureTextEntry
       />
       <PrimaryButton
-        label="Đổi mật khẩu"
+        label="Update password"
         disabled={!currentPassword || newPassword.length < 8}
         onPress={() => {
           void apiRequest("/api/v1/auth/password", token, {
@@ -897,13 +1155,13 @@ function ProfileScreen({
             .then(() => {
               setCurrentPassword("");
               setNewPassword("");
-              setMessage("Đã đổi mật khẩu.");
+              setMessage("Password updated.");
               setError("");
             })
             .catch((reason: unknown) => setError(errorMessage(reason)));
         }}
       />
-      <PrimaryButton label="Đăng xuất" onPress={() => void onLogout()} />
+      <PrimaryButton label="Log out" onPress={() => void onLogout()} />
     </View>
   );
 }
@@ -924,7 +1182,9 @@ function CareScreen({
   const [kind, setKind] = useState("");
   const [note, setNote] = useState("");
   const [selectedPlant, setSelectedPlant] = useState("");
-  const [reminderKind, setReminderKind] = useState("");
+  const [reminderKind, setReminderKind] = useState("Watering");
+  const [reminderNote, setReminderNote] = useState("");
+  const [reminderPlant, setReminderPlant] = useState("");
   const [dueAt, setDueAt] = useState(
     new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
   );
@@ -933,7 +1193,7 @@ function CareScreen({
 
   async function createCareLog() {
     if (!kind.trim()) {
-      setError("Nhập loại hoạt động chăm sóc.");
+      setError("Enter a care activity.");
       return;
     }
     setBusy(true);
@@ -950,6 +1210,7 @@ function CareScreen({
       });
       setKind("");
       setNote("");
+      setError("");
       onChanged();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -960,7 +1221,7 @@ function CareScreen({
 
   async function createReminder() {
     if (!reminderKind.trim() || Number.isNaN(Date.parse(dueAt))) {
-      setError("Nhập tên nhắc nhở và thời gian ISO hợp lệ.");
+      setError("Enter a reminder task and a valid ISO date and time.");
       return;
     }
     setBusy(true);
@@ -972,11 +1233,12 @@ function CareScreen({
         body: JSON.stringify({
           kind: reminderKind.trim(),
           due_at: dueAt,
-          plant_id: selectedPlant || null,
-          note: note.trim() || null,
+          plant_id: reminderPlant || null,
+          note: reminderNote.trim() || null,
         }),
       });
-      setReminderKind("");
+      setReminderNote("");
+      setError("");
       onChanged();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -987,84 +1249,107 @@ function CareScreen({
 
   return (
     <View>
-      <Text style={styles.screenTitle}>Chăm sóc & nhắc nhở</Text>
-      {plants.length ? (
-        <>
-          <SectionTitle title="Gắn với cây" />
-          <View style={styles.choiceList}>
-            <Choice label="Không chọn cây" selected={!selectedPlant} onPress={() => setSelectedPlant("")} />
-            {plants.map((plant) => (
-              <Choice
-                key={plant.id}
-                label={plant.name}
-                selected={selectedPlant === plant.id}
-                onPress={() => setSelectedPlant(plant.id)}
-              />
-            ))}
-          </View>
-        </>
-      ) : null}
-      <View style={styles.card}>
-        <SectionTitle title="Ghi nhật ký chăm sóc" />
-        <Field label="Hoạt động (tưới nước, bón phân...)" value={kind} onChangeText={setKind} />
-        <Field label="Ghi chú" value={note} onChangeText={setNote} multiline />
-        <PrimaryButton label={busy ? "Đang lưu..." : "Lưu nhật ký"} disabled={busy} onPress={() => void createCareLog()} />
+      <View style={styles.careHero}>
+        <View style={styles.careHeroIcon}><Text style={styles.careHeroEmoji}>🌿</Text></View>
+        <Text style={styles.eyebrow}>HEALTHY PLANTS START WITH GOOD ROUTINES</Text>
+        <Text style={styles.careHeroTitle}>Care schedule</Text>
+        <Text style={styles.bodyText}>Log activities and schedule reminders so every plant gets timely care.</Text>
+        <View style={styles.careStats}>
+          <View style={styles.careStat}><Text style={styles.careStatValue}>{careLogs.length}</Text><Text style={styles.careStatLabel}>Activities logged</Text></View>
+          <View style={styles.careStat}><Text style={styles.careStatValue}>{reminders.filter((reminder) => !reminder.completed).length}</Text><Text style={styles.careStatLabel}>Tasks to do</Text></View>
+        </View>
       </View>
-      <View style={styles.card}>
-        <SectionTitle title="Tạo nhắc nhở" />
-        <Field label="Việc cần làm" value={reminderKind} onChangeText={setReminderKind} />
-        <Field label="Thời gian (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
-        <PrimaryButton label={busy ? "Đang lưu..." : "Tạo nhắc nhở"} disabled={busy} onPress={() => void createReminder()} />
+      <View style={styles.careFormCard}>
+        <View style={styles.careFormHeading}>
+          <View style={styles.careFormIcon}><Text style={styles.careFormEmoji}>▤</Text></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>CARE LOG</Text><Text style={styles.careFormTitle}>Log an activity</Text><Text style={styles.careFormSubtitle}>Record something you have done for your plant.</Text></View>
+        </View>
+        <Field label="Activity" value={kind} onChangeText={setKind} />
+        {plants.length ? (
+          <View style={styles.carePlantPicker}>
+            <Text style={styles.fieldLabel}>Plant</Text>
+            <View style={styles.choiceList}>
+              <Choice label="All plants" selected={!selectedPlant} onPress={() => setSelectedPlant("")} />
+              {plants.map((plant) => <Choice key={plant.id} label={plant.name} selected={selectedPlant === plant.id} onPress={() => setSelectedPlant(plant.id)} />)}
+            </View>
+          </View>
+        ) : null}
+        <Field label="Notes" value={note} onChangeText={setNote} multiline />
+        <PrimaryButton label={busy ? "Saving..." : "Save care log"} disabled={busy} onPress={() => void createCareLog()} />
+      </View>
+      <View style={styles.careFormCard}>
+        <View style={styles.careFormHeading}>
+          <View style={[styles.careFormIcon, styles.careReminderIcon]}><Text style={[styles.careFormEmoji, styles.careReminderEmoji]}>◷</Text></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>REMINDERS</Text><Text style={styles.careFormTitle}>Schedule plant care</Text><Text style={styles.careFormSubtitle}>Choose a task and when you want to be reminded.</Text></View>
+        </View>
+        <Field label="Task" value={reminderKind} onChangeText={setReminderKind} />
+        {plants.length ? (
+          <View style={styles.carePlantPicker}>
+            <Text style={styles.fieldLabel}>Plant</Text>
+            <View style={styles.choiceList}>
+              <Choice label="All plants" selected={!reminderPlant} onPress={() => setReminderPlant("")} />
+              {plants.map((plant) => <Choice key={plant.id} label={plant.name} selected={reminderPlant === plant.id} onPress={() => setReminderPlant(plant.id)} />)}
+            </View>
+          </View>
+        ) : null}
+        <Field label="Date and time (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
+        <Text style={styles.careInputHint}>Example: 2026-12-17T09:00:00.000Z</Text>
+        <Field label="Notes (optional)" value={reminderNote} onChangeText={setReminderNote} multiline />
+        <PrimaryButton label={busy ? "Saving..." : "Create reminder"} disabled={busy} onPress={() => void createReminder()} />
       </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      <SectionTitle title="Nhật ký gần đây" />
-      {careLogs.map((log) => (
-        <View key={log.id} style={styles.card}>
-          <Text style={styles.cardTitle}>{log.kind}</Text>
-          <Text style={styles.bodyText}>{log.note || "Không có ghi chú"}</Text>
-          <Text style={styles.hint}>{new Date(log.occurred_at).toLocaleString()}</Text>
-          <SecondaryButton
-            label="Xóa nhật ký"
-            onPress={() => {
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>CARE LOG</Text><Text style={styles.careSectionTitle}>Recent activity</Text></View><Text style={styles.careCount}>{careLogs.length}</Text></View>
+      {careLogs.length ? careLogs.map((log) => (
+        <View key={log.id} style={styles.careLogCard}>
+          <View style={styles.careLogIcon}><Text style={styles.careLogLeaf}>🌱</Text></View>
+          <View style={styles.careLogContent}>
+            <View style={styles.careLogHeading}>
+              <Text style={styles.cardTitle}>{log.kind}</Text>
+              <Text style={styles.careLogDate}>{new Date(log.occurred_at).toLocaleDateString("en-US")}</Text>
+            </View>
+            <Text style={styles.careLogNote}>{log.note || "No notes"}</Text>
+            <Text style={styles.careLogTime}>{new Date(log.occurred_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</Text>
+            <SecondaryButton label="Delete log" onPress={() => {
               void apiRequest(`/api/v1/care-logs/${encodeURIComponent(log.id)}`, token, { method: "DELETE" })
                 .then(onChanged)
                 .catch((reason: unknown) => setError(errorMessage(reason)));
-            }}
-          />
+            }} />
+          </View>
         </View>
-      ))}
-      <SectionTitle title="Nhắc nhở" />
-      {reminders.map((reminder) => (
-        <View key={reminder.id} style={styles.card}>
-          <Text style={styles.cardTitle}>{reminder.kind}</Text>
-          <Text style={styles.bodyText}>{new Date(reminder.due_at).toLocaleString()}</Text>
-          <Text style={styles.hint}>{reminder.completed ? "Đã hoàn thành" : "Chưa hoàn thành"}</Text>
-          <SecondaryButton
-            label={reminder.completed ? "Đánh dấu chưa xong" : "Hoàn thành"}
-            onPress={() => {
-              void apiRequest(`/api/v1/reminders/${encodeURIComponent(reminder.id)}/complete`, token, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ completed: !reminder.completed }),
-              })
-                .then(onChanged)
-                .catch((reason: unknown) => setError(errorMessage(reason)));
-            }}
-          />
-          <SecondaryButton
-            label="Xóa nhắc nhở"
-            onPress={() => {
-              void apiRequest(
-                `/api/v1/reminders/${encodeURIComponent(reminder.id)}`,
-                token,
-                { method: "DELETE" },
-              )
-                .then(onChanged)
-                .catch((reason: unknown) => setError(errorMessage(reason)));
-            }}
-          />
+      )) : <EmptyState text="No care activities yet." />}
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>PLAN</Text><Text style={styles.careSectionTitle}>Upcoming tasks</Text></View><Text style={styles.careCount}>{reminders.filter((reminder) => !reminder.completed).length}</Text></View>
+      {reminders.length ? reminders.map((reminder) => (
+        <View key={reminder.id} style={[styles.careReminderCard, reminder.completed && styles.careReminderCompleted]}>
+          <View style={styles.careReminderCardIcon}><Text style={styles.careReminderCardEmoji}>◷</Text></View>
+          <View style={styles.careReminderCardContent}>
+            <View style={styles.careLogHeading}>
+              <Text style={styles.cardTitle}>{reminder.kind}</Text>
+              <Text style={[styles.careReminderBadge, reminder.completed && styles.careReminderBadgeDone]}>{reminder.completed ? "Completed" : "To do"}</Text>
+            </View>
+            <Text style={styles.careLogTime}>{new Date(reminder.due_at).toLocaleString("en-US")}</Text>
+            {reminder.note ? <Text style={styles.careLogNote}>{reminder.note}</Text> : null}
+            <View style={styles.careReminderActions}>
+              <SecondaryButton
+                label={reminder.completed ? "Mark as incomplete" : "Mark as complete"}
+                onPress={() => {
+                  void apiRequest(`/api/v1/reminders/${encodeURIComponent(reminder.id)}/complete`, token, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ completed: !reminder.completed }),
+                  })
+                    .then(onChanged)
+                    .catch((reason: unknown) => setError(errorMessage(reason)));
+                }}
+              />
+              <SecondaryButton label="Delete" onPress={() => {
+                void apiRequest(`/api/v1/reminders/${encodeURIComponent(reminder.id)}`, token, { method: "DELETE" })
+                  .then(onChanged)
+                  .catch((reason: unknown) => setError(errorMessage(reason)));
+              }} />
+            </View>
+          </View>
         </View>
-      ))}
+      )) : <EmptyState text="No reminders yet." />}
     </View>
   );
 }
@@ -1081,18 +1366,18 @@ function NotificationsScreen({
   const [error, setError] = useState("");
   return (
     <View>
-      <Text style={styles.screenTitle}>Thông báo</Text>
+      <Text style={styles.screenTitle}>Notifications</Text>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       {notifications.map((item) => (
         <View key={item.id} style={styles.card}>
-          <Text style={styles.cardTitle}>{item.title || "Thông báo chăm sóc cây"}</Text>
+          <Text style={styles.cardTitle}>{item.title || "Plant care reminder"}</Text>
           <Text style={styles.bodyText}>{item.message || item.body || ""}</Text>
           <Text style={styles.hint}>
-            {item.created_at ? new Date(item.created_at).toLocaleString() : ""}
+            {item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}
           </Text>
           {!item.is_read ? (
             <SecondaryButton
-              label="Đánh dấu đã đọc"
+              label="Mark as read"
               onPress={() => {
                 void apiRequest(
                   `/api/v1/notifications/${encodeURIComponent(item.id)}/read`,
@@ -1104,11 +1389,11 @@ function NotificationsScreen({
               }}
             />
           ) : (
-            <Text style={styles.hint}>Đã đọc</Text>
+            <Text style={styles.hint}>Read</Text>
           )}
         </View>
       ))}
-      {!notifications.length ? <EmptyState text="Bạn chưa có thông báo." /> : null}
+      {!notifications.length ? <EmptyState text="You don't have any notifications." /> : null}
     </View>
   );
 }
@@ -1140,9 +1425,9 @@ function QuestionScreen() {
 
   return (
     <View>
-      <Text style={styles.screenTitle}>Hỏi đáp chăm sóc cây</Text>
+      <Text style={styles.screenTitle}>Plant care Q&A</Text>
       <Text style={styles.bodyText}>
-        Đặt câu hỏi bằng tiếng Anh để nhận gợi ý chăm sóc.
+        Ask a question in English to get plant care suggestions.
       </Text>
       <Field
         label="Your question"
@@ -1152,13 +1437,13 @@ function QuestionScreen() {
       />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <PrimaryButton
-        label={busy ? "Đang tìm câu trả lời..." : "Gửi câu hỏi"}
+        label={busy ? "Finding an answer..." : "Ask question"}
         disabled={busy || !question.trim()}
         onPress={() => void ask()}
       />
       {answer ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Trả lời</Text>
+          <Text style={styles.cardTitle}>Answer</Text>
           <Text style={styles.bodyText}>{answer}</Text>
         </View>
       ) : null}
@@ -1199,26 +1484,26 @@ function AdminScreen({ token }: { token: string }) {
 
   return (
     <View>
-      <Text style={styles.screenTitle}>Quản trị</Text>
-      <SecondaryButton label="Tải lại dữ liệu" onPress={() => void loadAdmin()} />
+      <Text style={styles.screenTitle}>Administration</Text>
+      <SecondaryButton label="Refresh data" onPress={() => void loadAdmin()} />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <View style={styles.statGrid}>
-        <StatCard label="Người dùng" value={users.length} />
-        <StatCard label="Lượt chẩn đoán" value={scans.length} />
-        <StatCard label="Phiên bản model" value={models.length} />
-        <StatCard label="Sự kiện audit" value={auditLogs.length} />
+        <StatCard label="Users" value={users.length} />
+        <StatCard label="Diagnoses" value={scans.length} />
+        <StatCard label="Model versions" value={models.length} />
+        <StatCard label="Audit events" value={auditLogs.length} />
       </View>
-      <SectionTitle title="Quản lý tài khoản" />
+      <SectionTitle title="Account management" />
       {users.map((account) => (
         <View key={account.id} style={styles.card}>
           <Text style={styles.cardTitle}>{account.name}</Text>
           <Text style={styles.bodyText}>{account.email}</Text>
           <Text style={styles.hint}>
-            {account.role} · {account.is_active ? "Đang hoạt động" : "Đã khóa"}
+            {account.role} · {account.is_active ? "Active" : "Locked"}
           </Text>
           {account.role !== "ADMIN" ? (
             <SecondaryButton
-              label={account.is_active ? "Khóa tài khoản" : "Mở khóa"}
+              label={account.is_active ? "Lock account" : "Unlock account"}
               onPress={() => {
                 void apiRequest(
                   `/api/v1/admin/users/${encodeURIComponent(account.id)}/lock`,
@@ -1241,15 +1526,15 @@ function DiagnosisCard({ item }: { item: HistoryItem }) {
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>
-        {item.disease?.name_vi || item.disease?.name || diagnosisStatus(item.status)}
+        {item.disease?.name || item.disease?.name_vi || diagnosisStatus(item.status)}
       </Text>
       <Text style={styles.bodyText}>
-        {item.plant?.name_vi || item.plant?.name || "Chưa gắn cây"}
+        {item.plant?.name || item.plant?.name_vi || "No linked plant"}
         {" · "}
         {diagnosisStatus(item.status)}
       </Text>
       <Text style={styles.hint}>
-        {item.created_at ? new Date(item.created_at).toLocaleString() : ""}
+        {item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}
         {confidence != null ? ` · ${Math.round(confidence * 100)}%` : ""}
       </Text>
       {item.recommendation ? (
@@ -1264,6 +1549,8 @@ function Field({
   value,
   onChangeText,
   secureTextEntry,
+  passwordVisible = false,
+  onTogglePassword,
   keyboardType,
   autoCapitalize = "sentences",
   multiline,
@@ -1272,6 +1559,8 @@ function Field({
   value: string;
   onChangeText: (value: string) => void;
   secureTextEntry?: boolean;
+  passwordVisible?: boolean;
+  onTogglePassword?: () => void;
   keyboardType?: "default" | "email-address";
   autoCapitalize?: "none" | "sentences" | "words";
   multiline?: boolean;
@@ -1279,19 +1568,39 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        style={[styles.input, multiline && styles.multilineInput]}
-        value={value}
-        onChangeText={onChangeText}
-        secureTextEntry={secureTextEntry}
-        keyboardType={keyboardType ?? "default"}
-        autoCapitalize={autoCapitalize}
-        multiline={multiline}
-        textAlignVertical={multiline ? "top" : "center"}
-        placeholder={label}
-        placeholderTextColor={palette.muted}
-      />
+      <View style={secureTextEntry ? styles.passwordInputWrap : undefined}>
+        <TextInput
+          accessibilityLabel={label}
+          style={[
+            styles.input,
+            multiline && styles.multilineInput,
+            secureTextEntry && styles.passwordInput,
+          ]}
+          value={value}
+          onChangeText={onChangeText}
+          secureTextEntry={secureTextEntry && !passwordVisible}
+          keyboardType={keyboardType ?? "default"}
+          autoCapitalize={autoCapitalize}
+          multiline={multiline}
+          textAlignVertical={multiline ? "top" : "center"}
+          placeholder={label}
+          placeholderTextColor={palette.muted}
+        />
+        {secureTextEntry && onTogglePassword ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={passwordVisible ? "Hide password" : "Show password"}
+            accessibilityState={{ selected: passwordVisible }}
+            onPress={onTogglePassword}
+            style={styles.passwordToggle}
+          >
+            <View style={[styles.passwordLeaf, !passwordVisible && styles.passwordLeafHidden]}>
+              <View style={styles.passwordLeafVein} />
+            </View>
+            {!passwordVisible ? <View style={styles.passwordLeafSlash} /> : null}
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -1384,21 +1693,21 @@ function tabTitle(tab: Tab) {
 
 function diagnosisStatus(status?: string) {
   const labels: Record<string, string> = {
-    diagnosed: "Có dấu hiệu bệnh",
-    disease_detected: "Có dấu hiệu bệnh",
-    healthy: "Khỏe mạnh",
-    uncertain: "Chưa đủ tin cậy",
-    unsupported_crop: "Ngoài lớp hỗ trợ",
-    unknown_disease: "Chưa xác định bệnh",
-    poor_image_quality: "Ảnh chưa đạt chất lượng",
+    diagnosed: "Disease detected",
+    disease_detected: "Disease detected",
+    healthy: "Healthy",
+    uncertain: "Uncertain",
+    unsupported_crop: "Unsupported plant",
+    unknown_disease: "Unknown disease",
+    poor_image_quality: "Poor image quality",
   };
-  return status ? labels[status] ?? status : "Chưa có kết luận";
+  return status ? labels[status] ?? status : "No diagnosis";
 }
 
 function errorMessage(reason: unknown) {
   if (reason instanceof ApiError) return reason.message;
   if (reason instanceof Error) return reason.message;
-  return "Đã xảy ra lỗi. Vui lòng thử lại.";
+  return "An error occurred. Please try again.";
 }
 
 const palette = {
@@ -1427,6 +1736,119 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  notificationHeaderWrap: { marginLeft: "auto", marginRight: 4 },
+  notificationHeaderButton: {
+    position: "relative",
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 20,
+    backgroundColor: "#effaf2",
+  },
+  notificationHeaderButtonSelected: { backgroundColor: "#dcfce7" },
+  notificationCount: {
+    position: "absolute",
+    top: -4,
+    right: -5,
+    minWidth: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: palette.surface,
+    borderRadius: 99,
+    backgroundColor: "#e34b4b",
+  },
+  notificationCountText: { color: "#ffffff", fontSize: 10, fontWeight: "800" },
+  notificationsOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 66,
+    zIndex: 12,
+  },
+  notificationPopover: {
+    position: "absolute",
+    top: 78,
+    left: 12,
+    right: 12,
+    maxHeight: "78%",
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#e3ece5",
+    borderRadius: 18,
+    backgroundColor: palette.surface,
+    shadowColor: "#14321e",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 10,
+  },
+  notificationPopoverHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 12,
+  },
+  notificationPopoverTitle: { color: "#173b2a", fontSize: 19, fontWeight: "800" },
+  notificationPopoverCount: { color: "#15803d", fontSize: 12, fontWeight: "800" },
+  notificationFeedback: {
+    padding: 20,
+    color: palette.muted,
+    fontSize: 13,
+    textAlign: "center",
+  },
+  notificationFeedbackError: {
+    paddingHorizontal: 18,
+    paddingBottom: 8,
+    color: palette.danger,
+    fontSize: 12,
+  },
+  notificationList: { maxHeight: 300, paddingHorizontal: 8 },
+  notificationPreview: {
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  notificationPreviewUnread: { backgroundColor: "#f2faf4" },
+  notificationPreviewIcon: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+    borderRadius: 18,
+    backgroundColor: "#e4f5e9",
+  },
+  notificationPreviewCopy: { flex: 1, minWidth: 0 },
+  notificationPreviewTitle: { color: "#334155", fontSize: 13, fontWeight: "800" },
+  notificationPreviewMessage: { color: "#64748b", fontSize: 12, marginTop: 3 },
+  notificationPreviewDate: { color: "#94a3b8", fontSize: 10, marginTop: 3 },
+  notificationUnreadDot: {
+    width: 8,
+    height: 8,
+    marginLeft: 8,
+    borderRadius: 4,
+    backgroundColor: "#16803c",
+  },
+  notificationAllButton: {
+    marginHorizontal: 10,
+    marginTop: 4,
+    marginBottom: 10,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: "#f3f8f4",
+    alignItems: "center",
+  },
+  notificationAllButtonText: { color: "#166534", fontSize: 13, fontWeight: "800" },
   brand: {
     color: palette.green,
     fontSize: 11,
@@ -1439,21 +1861,72 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   contentContainer: { padding: 20, paddingBottom: 32 },
   tabBar: {
-    maxHeight: 64,
+    height: 66,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    paddingHorizontal: 6,
     backgroundColor: palette.surface,
     borderTopColor: palette.border,
     borderTopWidth: 1,
   },
-  tabBarContent: { alignItems: "center", paddingHorizontal: 8 },
-  tabItem: {
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    marginHorizontal: 3,
-    borderRadius: 18,
+  menuOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 66,
+    zIndex: 10,
+    backgroundColor: "rgba(22, 38, 28, 0.12)",
   },
-  tabItemSelected: { backgroundColor: palette.greenLight },
-  tabText: { color: palette.muted, fontSize: 12, fontWeight: "600" },
-  tabTextSelected: { color: palette.greenDark },
+  moreMenu: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    width: "82%",
+    maxWidth: 320,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+    shadowColor: "#183524",
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  moreMenuTitle: {
+    color: palette.text,
+    fontSize: 17,
+    fontWeight: "800",
+    marginBottom: 8,
+  },
+  moreMenuList: { maxHeight: 420 },
+  moreMenuItem: {
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 11,
+    borderRadius: 12,
+  },
+  moreMenuItemSelected: { backgroundColor: "#e8f4eb" },
+  moreMenuItemText: {
+    color: palette.text,
+    fontSize: 14,
+    fontWeight: "600",
+    marginLeft: 12,
+  },
+  moreMenuItemTextSelected: { color: palette.green, fontWeight: "800" },
+  tabItem: {
+    flex: 1,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    marginHorizontal: 2,
+    borderRadius: 26,
+  },
+  tabItemSelected: { backgroundColor: "#e8f4eb" },
   bannerError: { backgroundColor: "#fff1f0", padding: 12 },
   bannerErrorText: { color: palette.danger, fontSize: 13 },
   authContainer: { flex: 1, justifyContent: "center" },
@@ -1483,6 +1956,44 @@ const styles = StyleSheet.create({
     color: palette.text,
     paddingHorizontal: 14,
     fontSize: 15,
+  },
+  passwordInputWrap: { position: "relative", justifyContent: "center" },
+  passwordInput: { paddingRight: 54 },
+  passwordToggle: {
+    position: "absolute",
+    right: 7,
+    top: 5,
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  passwordLeaf: {
+    width: 18,
+    height: 12,
+    borderTopLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    backgroundColor: "#16803c",
+    transform: [{ rotate: "-38deg" }],
+  },
+  passwordLeafHidden: { backgroundColor: "#9aa5a0" },
+  passwordLeafVein: {
+    position: "absolute",
+    left: 3,
+    right: 3,
+    top: 5,
+    height: 1,
+    backgroundColor: "#ffffff",
+    transform: [{ rotate: "-12deg" }],
+  },
+  passwordLeafSlash: {
+    position: "absolute",
+    width: 25,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: "#87918c",
+    transform: [{ rotate: "-48deg" }],
   },
   multilineInput: { minHeight: 90, paddingTop: 12 },
   primaryButton: {
@@ -1536,7 +2047,143 @@ const styles = StyleSheet.create({
     padding: 16,
     marginTop: 10,
   },
+  careHero: {
+    backgroundColor: "#eff8f0",
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 18,
+    padding: 18,
+    marginBottom: 14,
+  },
+  careHeroIcon: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 21,
+    backgroundColor: palette.greenLight,
+    marginBottom: 12,
+  },
+  careHeroEmoji: { fontSize: 22 },
+  careHeroTitle: { color: palette.text, fontSize: 23, fontWeight: "800", marginBottom: 6 },
+  careStats: { flexDirection: "row", gap: 9, marginTop: 4 },
+  careStat: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.surface,
+  },
+  careStatValue: { color: palette.green, fontSize: 20, fontWeight: "800" },
+  careStatLabel: { color: palette.muted, fontSize: 11, marginTop: 3 },
+  careFormCard: {
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 17,
+    padding: 16,
+    marginBottom: 14,
+  },
+  careFormHeading: { flexDirection: "row", alignItems: "center", marginBottom: 18 },
+  careFormIcon: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 14,
+    backgroundColor: palette.greenLight,
+    marginRight: 12,
+  },
+  careReminderIcon: { backgroundColor: "#f0e9ff" },
+  careFormEmoji: { color: palette.green, fontSize: 21, fontWeight: "800" },
+  careReminderEmoji: { color: "#7042a6" },
+  careFormHeadingCopy: { flex: 1 },
+  careFormTitle: { color: palette.text, fontSize: 17, fontWeight: "800" },
+  careFormSubtitle: { color: palette.muted, fontSize: 12, marginTop: 3 },
+  carePlantPicker: { marginBottom: 10 },
+  careInputHint: { color: palette.muted, fontSize: 11, marginTop: -8, marginBottom: 10 },
+  careSectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 10,
+    marginBottom: 3,
+  },
+  careSectionTitle: { color: palette.text, fontSize: 19, fontWeight: "800" },
+  careCount: {
+    minWidth: 30,
+    height: 30,
+    overflow: "hidden",
+    textAlign: "center",
+    textAlignVertical: "center",
+    borderRadius: 15,
+    backgroundColor: palette.greenLight,
+    color: palette.green,
+    fontSize: 13,
+    fontWeight: "800",
+    paddingHorizontal: 8,
+  },
   cardTitle: { color: palette.text, fontSize: 16, fontWeight: "800", marginBottom: 5 },
+  careLogCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 10,
+  },
+  careLogIcon: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+    borderRadius: 13,
+    backgroundColor: palette.greenLight,
+  },
+  careLogLeaf: { fontSize: 19 },
+  careLogContent: { flex: 1, minWidth: 0 },
+  careLogHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
+  careLogDate: { color: palette.muted, fontSize: 11 },
+  careLogNote: { color: palette.muted, fontSize: 13, lineHeight: 19, marginBottom: 4 },
+  careLogTime: { color: palette.green, fontSize: 11, fontWeight: "700", marginBottom: 6 },
+  careReminderCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 10,
+  },
+  careReminderCompleted: { opacity: 0.72 },
+  careReminderCardIcon: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+    borderRadius: 12,
+    backgroundColor: "#f0e9ff",
+  },
+  careReminderCardEmoji: { color: "#7042a6", fontSize: 20, fontWeight: "700" },
+  careReminderCardContent: { flex: 1, minWidth: 0 },
+  careReminderBadge: {
+    overflow: "hidden",
+    borderRadius: 10,
+    backgroundColor: "#fff4df",
+    color: "#9a6700",
+    fontSize: 10,
+    fontWeight: "800",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  careReminderBadgeDone: { backgroundColor: "#edf2ee", color: palette.muted },
+  careReminderActions: { flexDirection: "row", flexWrap: "wrap", marginTop: 3 },
   listText: { color: palette.text, fontSize: 13, marginTop: 7 },
   emptyState: {
     backgroundColor: palette.surface,
