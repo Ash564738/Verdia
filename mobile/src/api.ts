@@ -36,28 +36,40 @@ export type ApiPlant = {
   species: string;
   location?: string | null;
   notes?: string | null;
+  image_path?: string | null;
 };
 
 export type ApiDisease = {
   id?: string;
   code?: string;
+  canonical_class_id?: string | null;
   name?: string;
   name_vi?: string;
-  plant?: { name?: string; name_vi?: string };
+  plant?: string;
+  image_url?: string;
+  pathogen?: string;
   symptoms?: string;
-  recommendation?: string;
+  conditions?: string;
+  treatment?: string;
+  prevention?: string;
 };
 
 export type ApiDiagnosis = {
   id: string;
   diagnosis_id?: string;
+  tracked_plant_id?: string | null;
   status: string;
   confidence?: number;
   created_at?: string;
   message?: string;
   recommendation?: string;
   plant?: { name?: string; name_vi?: string };
-  disease?: { code?: string; name?: string; name_vi?: string };
+  disease?: {
+    code?: string;
+    name?: string;
+    name_vi?: string;
+    canonical_class_id?: string | null;
+  };
   prediction?: {
     confidence: number;
     top_predictions: Array<{ class: string; confidence: number }>;
@@ -113,6 +125,26 @@ export async function apiRequest<T>(
     throw new ApiError(message, response.status);
   }
   return data as T;
+}
+
+export function apiUrl(path: string) {
+  return `${API_BASE_URL}${path}`;
+}
+
+export function uploadPlantImage(
+  token: string,
+  plantId: string,
+  image: ImagePickerAsset,
+) {
+  const form = new FormData();
+  const extension = image.mimeType?.split("/")[1] || "jpg";
+  const imageName = image.fileName || `plant-${Date.now()}.${extension}`;
+  form.append("file", new File(image.uri), imageName);
+  return apiRequest(
+    `/api/v1/my-plants/${encodeURIComponent(plantId)}/image`,
+    token,
+    { method: "POST", body: form },
+  );
 }
 
 export function diagnoseImage(

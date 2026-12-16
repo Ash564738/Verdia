@@ -1,4 +1,5 @@
 from io import BytesIO
+import uuid
 
 import pytest
 from fastapi import HTTPException
@@ -60,6 +61,92 @@ def test_registration_writes_an_audit_record(client: TestClient) -> None:
     assert record["action"] == "user.registered"
     assert record["target_type"] == "user"
     assert record["target_id"] == user_id
+
+
+def test_private_images_can_be_served_inline_for_web(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    email = f"image-test-{uuid.uuid4()}@example.com"
+    auth = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "password123", "name": "Image Test"},
+    )
+    assert auth.status_code == 201
+    user_id = auth.json()["user"]["id"]
+    headers = {"Authorization": f"Bearer {auth.json()['access_token']}"}
+    plant_id = str(uuid.uuid4())
+    diagnosis_id = str(uuid.uuid4())
+    plant_key = f"users/{user_id}/plants/{plant_id}/leaf.png"
+    diagnosis_key = f"users/{user_id}/diagnoses/leaf.jpg"
+    monkeypatch.setattr(main_module, "read_private_image", lambda key: key.encode())
+
+    with connection() as db:
+        db.execute(
+            "INSERT INTO plants (id,user_id,name,species,image_path,status,created_at) VALUES (?,?,?,?,?,?,?)",
+            (plant_id, user_id, "Image Plant", "apple", plant_key, "active", "2026-12-16T00:00:00+00:00"),
+        )
+        db.execute(
+            "INSERT INTO diagnoses (id,user_id,plant, disease_code,status,confidence,top_predictions,recommendation,model_version,severity,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (diagnosis_id, user_id, "Apple", "Apple___healthy", "healthy", 0.9, "[]", "Monitor the plant.", "test", "low", "2026-12-16T00:00:00+00:00"),
+        )
+        db.execute(
+            "INSERT INTO diagnosis_images (id,diagnosis_id,user_id,storage_key,filename,created_at) VALUES (?,?,?,?,?,?)",
+            (str(uuid.uuid4()), diagnosis_id, user_id, diagnosis_key, "leaf.jpg", "2026-12-16T00:00:00+00:00"),
+        )
+
+    plant_response = client.get(
+        f"/api/v1/my-plants/{plant_id}/image?inline=true",
+        headers=headers,
+    )
+    diagnosis_response = client.get(
+        f"/api/v1/diagnoses/{diagnosis_id}/image?inline=true",
+        headers=headers,
+    )
+
+    assert plant_response.status_code == 200
+    assert plant_response.headers["content-type"] == "image/png"
+    assert plant_response.content == plant_key.encode()
+    assert diagnosis_response.status_code == 200
+    assert diagnosis_response.headers["content-type"] == "image/jpeg"
+    assert diagnosis_response.content == diagnosis_key.encode()
+    assert diagnosis_response.headers["cache-control"] == "private, no-store"
+
+
+def test_disease_sample_serves_known_images_and_rejects_unknown_classes(client: TestClient) -> None:
+    sample = client.get("/api/v1/diseases/apple__apple_scab/sample")
+    unknown = client.get("/api/v1/diseases/not_a_real_class/sample")
+
+    assert sample.status_code == 200
+    assert sample.headers["content-type"] == "image/webp"
+    assert sample.content.startswith(b"RIFF")
+    assert unknown.status_code == 404
+
+
+def test_create_care_log_persists_all_fields(client: TestClient) -> None:
+    email = "care-log-test@example.com"
+    auth = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "password123", "name": "Care Log Test"},
+    )
+    if auth.status_code == 409:
+        auth = client.post("/api/v1/auth/login", json={"email": email, "password": "password123"})
+    assert auth.status_code in {200, 201}
+    headers = {"Authorization": f"Bearer {auth.json()['access_token']}"}
+
+    response = client.post(
+        "/api/v1/care-logs",
+        json={"kind": "watering", "note": "Morning watering", "occurred_at": "2026-12-16T08:00:00+00:00"},
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    care_log = response.json()
+    listed = client.get("/api/v1/care-logs", headers=headers)
+    assert listed.status_code == 200
+    persisted = next(item for item in listed.json() if item["id"] == care_log["id"])
+    assert persisted["user_id"] == auth.json()["user"]["id"]
+    assert persisted["kind"] == "watering"
+    assert persisted["note"] == "Morning watering"
+    assert persisted["occurred_at"] == "2026-12-16T08:00:00+00:00"
+    assert persisted["created_at"]
 
 
 def test_current_detailed_evaluation_is_reported_for_active_checkpoint(client: TestClient) -> None:

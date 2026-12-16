@@ -110,9 +110,11 @@ vẫn chạy độc lập và giữ các màn hình quản trị đầy đủ.
 
    ```powershell
    cd E:\Verdia
-   .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+   .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```
 
+   `--reload` giúp backend nạp các thay đổi API khi phát triển. Nếu backend đang
+   chạy từ trước khi có thay đổi, hãy dừng bằng `Ctrl+C` rồi khởi động lại.
    Cho phép cổng 8000 qua Windows Firewall khi được hỏi. Dùng IP máy tính trong
    `EXPO_PUBLIC_API_URL`, không dùng `localhost` trên điện thoại.
 4. Chạy ứng dụng:

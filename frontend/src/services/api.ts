@@ -41,6 +41,20 @@ export async function apiRequest<T>(
   return data as T;
 }
 
+export async function apiImage(path: string): Promise<string> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const response = await fetch(`${BASE_URL}${path}`, { headers });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) clearSession();
+    throw new ApiError(response.status, data.detail ?? data.message ?? "Could not load image");
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
 export function jsonHeaders() {
   return { "Content-Type": "application/json" };
 }

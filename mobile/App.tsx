@@ -9,6 +9,7 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -21,7 +22,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ApiError,
   apiRequest,
+  apiUrl,
   diagnoseImage,
+  uploadPlantImage,
   type ApiDiagnosis,
   type ApiDisease,
   type ApiPlant,
@@ -36,7 +39,6 @@ type Tab =
   | "plants"
   | "care"
   | "notifications"
-  | "qa"
   | "diseases"
   | "profile"
   | "admin";
@@ -74,7 +76,6 @@ const tabs: TabItem[] = [
   { key: "care", label: "Care schedule", icon: "water-outline", activeIcon: "water" },
   { key: "diagnose", label: "Diagnosis", icon: "camera-outline", activeIcon: "camera" },
   { key: "notifications", label: "Notifications", icon: "notifications-outline", activeIcon: "notifications" },
-  { key: "qa", label: "Help", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
   { key: "diseases", label: "Diseases", icon: "medkit-outline", activeIcon: "medkit" },
   { key: "profile", label: "Profile", icon: "person-outline", activeIcon: "person" },
 ];
@@ -85,6 +86,8 @@ export default function App() {
   const [token, setToken] = useState("");
   const [user, setUser] = useState<ApiUser | null>(null);
   const [tab, setTab] = useState<Tab>("home");
+  const [diagnosisPlantId, setDiagnosisPlantId] = useState("");
+  const [historyPlantId, setHistoryPlantId] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [booting, setBooting] = useState(true);
@@ -319,15 +322,34 @@ export default function App() {
             token={token}
             plants={plants}
             species={species}
+            initialPlantId={diagnosisPlantId}
             onSaved={() => void loadWorkspace(token)}
           />
         )}
-        {tab === "history" && <HistoryScreen history={history} loading={loading} />}
+        {tab === "history" && (
+          <HistoryScreen
+            token={token}
+            history={history}
+            plants={plants}
+            loading={loading}
+            initialPlantId={historyPlantId}
+          />
+        )}
         {tab === "plants" && (
           <PlantsScreen
             token={token}
             plants={plants}
             species={species}
+            history={history}
+            loading={loading}
+            onDiagnose={(plantId) => {
+              setDiagnosisPlantId(plantId);
+              setTab("diagnose");
+            }}
+            onViewHistory={(plantId) => {
+              setHistoryPlantId(plantId);
+              setTab("history");
+            }}
             onChanged={() => void loadWorkspace(token)}
           />
         )}
@@ -347,7 +369,6 @@ export default function App() {
             onChanged={() => void loadWorkspace(token)}
           />
         )}
-        {tab === "qa" && <QuestionScreen />}
         {tab === "diseases" && (
           <DiseasesScreen diseases={diseases} loading={loading} />
         )}
@@ -729,16 +750,20 @@ function DiagnosisScreen({
   token,
   plants,
   species,
+  initialPlantId,
   onSaved,
 }: {
   token: string;
   plants: ApiPlant[];
   species: ApiPlantSpecies[];
+  initialPlantId: string;
   onSaved: () => void;
 }) {
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
-  const [selectedSpecies, setSelectedSpecies] = useState("");
-  const [selectedPlant, setSelectedPlant] = useState("");
+  const [selectedSpecies, setSelectedSpecies] = useState(
+    () => plants.find((plant) => plant.id === initialPlantId)?.species ?? "",
+  );
+  const [selectedPlant, setSelectedPlant] = useState(initialPlantId);
   const [note, setNote] = useState("");
   const [result, setResult] = useState<ApiDiagnosis | null>(null);
   const [busy, setBusy] = useState(false);
@@ -909,20 +934,159 @@ function DiagnosisResult({ result }: { result: ApiDiagnosis }) {
 }
 
 function HistoryScreen({
+  token,
   history,
+  plants,
   loading,
+  initialPlantId,
 }: {
+  token: string;
   history: HistoryItem[];
+  plants: ApiPlant[];
   loading: boolean;
+  initialPlantId: string;
 }) {
+  const [selected, setSelected] = useState<HistoryItem | null>(null);
+  const [plantFilter, setPlantFilter] = useState(initialPlantId);
+  const [detail, setDetail] = useState<HistoryItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+
+  useEffect(() => {
+    if (!selected) {
+      setDetail(null);
+      setDetailError("");
+      return;
+    }
+
+    let active = true;
+    setDetail(selected);
+    setDetailError("");
+    setDetailLoading(true);
+    void apiRequest<HistoryItem>(
+      `/api/v1/diagnoses/${encodeURIComponent(selected.id)}`,
+      token,
+    )
+      .then((response) => {
+        if (active) setDetail(response);
+      })
+      .catch((reason: unknown) => {
+        if (active) setDetailError(errorMessage(reason));
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selected, token]);
+
+  const filteredHistory = history.filter(
+    (item) => !plantFilter || item.tracked_plant_id === plantFilter,
+  );
+  const filteredPlant = plants.find((plant) => plant.id === plantFilter)?.name;
+
   return (
     <View>
       <Text style={styles.screenTitle}>Diagnosis history</Text>
-      {loading ? <ActivityIndicator color={palette.green} /> : null}
-      {history.map((item) => <DiagnosisCard key={item.id} item={item} />)}
-      {!history.length && !loading ? (
-        <EmptyState text="Your diagnoses will appear here." />
+      <Text style={styles.hint}>Tap a result to review its saved prediction and care guidance.</Text>
+      {plantFilter ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setPlantFilter("")}
+          style={styles.historyFilter}
+        >
+          <Text style={styles.historyFilterText}>
+            Showing {filteredPlant || "plant"} · Clear filter
+          </Text>
+          <Ionicons name="close-circle" size={17} color={palette.green} />
+        </Pressable>
       ) : null}
+      {loading ? <ActivityIndicator color={palette.green} /> : null}
+      {filteredHistory.map((item) => (
+        <Pressable
+          key={item.id}
+          accessibilityRole="button"
+          accessibilityLabel={`View saved diagnosis for ${item.plant?.name || item.plant?.name_vi || "plant"}`}
+          onPress={() => setSelected(item)}
+        >
+          <DiagnosisCard item={item} />
+        </Pressable>
+      ))}
+      {!filteredHistory.length && !loading ? (
+        <EmptyState text={plantFilter ? "No diagnoses are linked to this plant yet." : "Your diagnoses will appear here."} />
+      ) : null}
+      <Modal
+        visible={Boolean(selected)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelected(null)}
+      >
+        <View style={styles.diagnosisModalBackdrop}>
+          <View style={styles.diagnosisModal}>
+            <View style={styles.diagnosisModalHeader}>
+              <View style={styles.diagnosisModalHeadingCopy}>
+                <Text style={styles.eyebrow}>SAVED DIAGNOSIS</Text>
+                <Text style={styles.diagnosisModalTitle}>
+                  {detail?.disease?.name || detail?.disease?.name_vi || (detail ? diagnosisStatus(detail.status) : "Diagnosis details")}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close diagnosis details"
+                onPress={() => setSelected(null)}
+                style={styles.diagnosisModalClose}
+              >
+                <Ionicons name="close" size={22} color={palette.text} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={styles.diagnosisModalContent}>
+              {detailLoading ? <ActivityIndicator color={palette.green} /> : null}
+              {detailError ? <Text style={styles.errorText}>{detailError}</Text> : null}
+              {detail ? (
+                <>
+                  <Text style={styles.bodyText}>
+                    {detail.plant?.name || detail.plant?.name_vi || "No linked plant"}
+                    {" · "}
+                    {diagnosisStatus(detail.status)}
+                  </Text>
+                  <Text style={styles.hint}>
+                    {detail.created_at ? new Date(detail.created_at).toLocaleString("en-US") : ""}
+                  </Text>
+                  <View style={styles.diagnosisConfidence}>
+                    <Text style={styles.diagnosisConfidenceLabel}>Confidence</Text>
+                    <Text style={styles.diagnosisConfidenceValue}>
+                      {Math.round((detail.prediction?.confidence ?? detail.confidence ?? 0) * 100)}%
+                    </Text>
+                  </View>
+                  {detail.prediction?.top_predictions?.length ? (
+                    <>
+                      <Text style={styles.sectionTitle}>Other possible results</Text>
+                      {detail.prediction.top_predictions.map((prediction, index) => (
+                        <View key={`${prediction.class}-${index}`} style={styles.diagnosisPredictionRow}>
+                          <Text style={styles.diagnosisPredictionName}>
+                            {prediction.class.replaceAll("_", " ")}
+                          </Text>
+                          <Text style={styles.diagnosisPredictionConfidence}>
+                            {Math.round(prediction.confidence * 100)}%
+                          </Text>
+                        </View>
+                      ))}
+                    </>
+                  ) : null}
+                  {detail.recommendation ? (
+                    <>
+                      <Text style={styles.sectionTitle}>Care guidance</Text>
+                      <Text style={styles.bodyText}>{detail.recommendation}</Text>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -931,21 +1095,82 @@ function PlantsScreen({
   token,
   plants,
   species,
+  history,
+  loading,
+  onDiagnose,
+  onViewHistory,
   onChanged,
 }: {
   token: string;
   plants: ApiPlant[];
   species: ApiPlantSpecies[];
+  history: HistoryItem[];
+  loading: boolean;
+  onDiagnose: (plantId: string) => void;
+  onViewHistory: (plantId: string) => void;
   onChanged: () => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<ApiPlant | null>(null);
   const [name, setName] = useState("");
   const [selectedSpecies, setSelectedSpecies] = useState("");
   const [location, setLocation] = useState("");
+  const [notes, setNotes] = useState("");
+  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function createPlant() {
+  function openAdd() {
+    setEditing(null);
+    setName("");
+    setSelectedSpecies(species[0]?.id ?? "");
+    setLocation("");
+    setNotes("");
+    setPhoto(null);
+    setError("");
+    setAdding(true);
+  }
+
+  function openEdit(plant: ApiPlant) {
+    setEditing(plant);
+    setName(plant.name);
+    setSelectedSpecies(plant.species);
+    setLocation(plant.location ?? "");
+    setNotes(plant.notes ?? "");
+    setPhoto(null);
+    setError("");
+    setAdding(true);
+  }
+
+  async function choosePlantPhoto() {
+    setError("");
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError("Photo library access is required to choose an image.");
+      return;
+    }
+    const response = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      quality: 0.85,
+    });
+    if (response.canceled || !response.assets[0]) return;
+    const selected = response.assets[0];
+    if (selected.fileSize && selected.fileSize > 10 * 1024 * 1024) {
+      setError("Plant photos must be smaller than 10 MB.");
+      return;
+    }
+    if (
+      selected.mimeType &&
+      !["image/jpeg", "image/png", "image/webp"].includes(selected.mimeType)
+    ) {
+      setError("Choose a JPG, PNG, or WEBP photo.");
+      return;
+    }
+    setPhoto(selected);
+  }
+
+  async function savePlant() {
     if (!name.trim() || !selectedSpecies) {
       setError("Enter a plant name and choose a species.");
       return;
@@ -953,19 +1178,40 @@ function PlantsScreen({
     setBusy(true);
     setError("");
     try {
-      await apiRequest<ApiPlant>("/api/v1/my-plants", token, {
-        method: "POST",
+      const savedPlant = await apiRequest<ApiPlant>(
+        editing
+          ? `/api/v1/my-plants/${encodeURIComponent(editing.id)}`
+          : "/api/v1/my-plants",
+        token,
+        {
+        method: editing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
           species: selectedSpecies,
           location: location.trim() || null,
+          notes: notes.trim() || null,
+          image_path: editing?.image_path ?? null,
         }),
-      });
+        },
+      );
+      if (photo) {
+        try {
+          await uploadPlantImage(token, savedPlant.id, photo);
+        } catch (reason) {
+          setEditing(savedPlant);
+          setError(`Plant details were saved, but the photo could not be uploaded: ${errorMessage(reason)}`);
+          onChanged();
+          return;
+        }
+      }
+      setAdding(false);
+      setEditing(null);
       setName("");
       setLocation("");
+      setNotes("");
       setSelectedSpecies("");
-      setAdding(false);
+      setPhoto(null);
       onChanged();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -995,43 +1241,180 @@ function PlantsScreen({
 
   return (
     <View>
-      <Text style={styles.screenTitle}>My plants</Text>
-      <PrimaryButton
-        label={adding ? "Close form" : "Add plant"}
-        onPress={() => setAdding(!adding)}
-      />
-      {adding ? (
-        <View style={styles.card}>
-          <Field label="Plant name" value={name} onChangeText={setName} />
-          <Field label="Location (optional)" value={location} onChangeText={setLocation} />
-          <SectionTitle title="Choose a species" />
-          <View style={styles.choiceList}>
-            {species.map((item) => (
-              <Choice
-                key={item.id}
-                label={item.name}
-                selected={selectedSpecies === item.id}
-                onPress={() => setSelectedSpecies(item.id)}
-              />
-            ))}
-          </View>
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-          <PrimaryButton
-            label={busy ? "Saving..." : "Save plant"}
-            disabled={busy}
-            onPress={() => void createPlant()}
-          />
+      <View style={styles.plantsHeader}>
+        <View>
+          <Text style={styles.eyebrow}>PLANT MANAGEMENT</Text>
+          <Text style={styles.screenTitle}>My plants</Text>
         </View>
-      ) : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={openAdd}
+          style={styles.addPlantButton}
+        >
+          <Ionicons name="add" size={19} color="#ffffff" />
+          <Text style={styles.addPlantButtonText}>Add plant</Text>
+        </Pressable>
+      </View>
+      {loading ? <ActivityIndicator color={palette.green} /> : null}
       {plants.map((plant) => (
-        <View key={plant.id} style={styles.card}>
-          <Text style={styles.cardTitle}>{plant.name}</Text>
-          <Text style={styles.bodyText}>{plant.species}</Text>
-          {plant.location ? <Text style={styles.hint}>{plant.location}</Text> : null}
-          <SecondaryButton label="Delete plant" onPress={() => deletePlant(plant)} />
+        <View key={plant.id} style={[styles.card, styles.plantCard]}>
+          <View style={styles.plantCardHeader}>
+            {plant.image_path ? (
+              <Image
+                source={{
+                  uri: apiUrl(`/api/v1/my-plants/${encodeURIComponent(plant.id)}/image?inline=true`),
+                  headers: { Authorization: `Bearer ${token}` },
+                }}
+                style={styles.plantCardPhoto}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={styles.plantCardIcon}>
+                <Ionicons name="leaf" size={22} color={palette.green} />
+              </View>
+            )}
+            <View style={styles.plantCardDetails}>
+              <Text style={styles.cardTitle}>{plant.name}</Text>
+              <Text style={styles.plantCardSpecies}>
+                {species.find((item) => item.id === plant.species)?.name_en || plant.species}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.plantCardMeta}>
+            <Text style={styles.plantCardMetaLabel}>Location</Text>
+            <Text style={styles.plantCardMetaValue}>{plant.location || "Not set"}</Text>
+          </View>
+          <View style={styles.plantCardMeta}>
+            <Text style={styles.plantCardMetaLabel}>Notes</Text>
+            <Text style={styles.plantCardMetaValue}>{plant.notes || "No notes yet."}</Text>
+          </View>
+          <View style={styles.plantHealthSummary}>
+            <View style={styles.plantHealthHeading}>
+              <Text style={styles.plantCardMetaLabel}>LATEST LINKED DIAGNOSIS</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => onDiagnose(plant.id)}
+                style={styles.diagnosePlantButton}
+              >
+                <Text style={styles.diagnosePlantButtonText}>Diagnose this plant</Text>
+              </Pressable>
+            </View>
+            {(() => {
+              const linked = history
+                .filter((item) => item.tracked_plant_id === plant.id)
+                .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+              const latest = linked[0];
+              return latest ? (
+                <View style={styles.plantDiagnosisInfo}>
+                  <Text style={styles.plantDiagnosisName}>
+                    {latest.disease?.name || latest.disease?.name_vi || diagnosisStatus(latest.status)}
+                  </Text>
+                  <Text style={styles.plantDiagnosisMeta}>
+                    {latest.created_at ? new Date(latest.created_at).toLocaleDateString("en-US") : "Date unavailable"}
+                    {" · "}
+                    {Math.round((latest.prediction?.confidence ?? latest.confidence ?? 0) * 100)}% confidence
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => onViewHistory(plant.id)}
+                    style={styles.plantHistoryLink}
+                  >
+                    <Text style={styles.plantHistoryLinkText}>View history ({linked.length})</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Text style={styles.plantDiagnosisMeta}>No diagnosis is linked to this plant yet.</Text>
+              );
+            })()}
+          </View>
+          <View style={styles.plantActions}>
+            <SecondaryButton label="Edit" onPress={() => openEdit(plant)} />
+            <SecondaryButton label="Delete" onPress={() => deletePlant(plant)} />
+          </View>
         </View>
       ))}
-      {!plants.length && !adding ? <EmptyState text="You aren't tracking any plants yet." /> : null}
+      {!plants.length && !loading ? (
+        <EmptyState text="Add a plant to link diagnoses and track its history." />
+      ) : null}
+      <Modal
+        visible={adding}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAdding(false)}
+      >
+        <View style={styles.plantModalBackdrop}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={styles.plantModalKeyboard}
+          >
+            <View style={styles.plantModal}>
+              <View style={styles.plantModalHeader}>
+                <View>
+                  <Text style={styles.eyebrow}>{editing ? "EDIT PLANT" : "NEW PLANT"}</Text>
+                  <Text style={styles.plantModalTitle}>
+                    {editing ? "Update plant details" : "Create a plant profile"}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close plant form"
+                  onPress={() => setAdding(false)}
+                  style={styles.diagnosisModalClose}
+                >
+                  <Ionicons name="close" size={22} color={palette.text} />
+                </Pressable>
+              </View>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.plantModalContent}
+              >
+                <Field label="Plant name" value={name} onChangeText={setName} />
+                <SectionTitle title="Supported species" />
+                <View style={styles.choiceList}>
+                  {species.map((item) => (
+                    <Choice
+                      key={item.id}
+                      label={item.name_en || item.name}
+                      selected={selectedSpecies === item.id}
+                      onPress={() => setSelectedSpecies(item.id)}
+                    />
+                  ))}
+                </View>
+                <Field label="Growing location" value={location} onChangeText={setLocation} />
+                <Field label="Notes" value={notes} onChangeText={setNotes} multiline />
+                <Text style={styles.fieldLabel}>Photo of your plant</Text>
+                {photo ? (
+                  <Image source={{ uri: photo.uri }} style={styles.plantPhotoPreview} resizeMode="cover" />
+                ) : editing?.image_path ? (
+                  <Image
+                    source={{
+                      uri: apiUrl(`/api/v1/my-plants/${encodeURIComponent(editing.id)}/image?inline=true`),
+                      headers: { Authorization: `Bearer ${token}` },
+                    }}
+                    style={styles.plantPhotoPreview}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={[styles.plantPhotoPreview, styles.plantPhotoPlaceholder]}>
+                    <Ionicons name="leaf-outline" size={30} color={palette.green} />
+                    <Text style={styles.plantPhotoPlaceholderText}>No photo added</Text>
+                  </View>
+                )}
+                <SecondaryButton label={photo || editing?.image_path ? "Change photo" : "Choose photo"} onPress={() => void choosePlantPhoto()} />
+                {error ? <Text style={styles.errorText}>{error}</Text> : null}
+                <View style={styles.plantModalActions}>
+                  <SecondaryButton label="Cancel" onPress={() => setAdding(false)} />
+                  <PrimaryButton
+                    label={busy ? "Saving..." : "Save plant"}
+                    disabled={busy || !name.trim() || !selectedSpecies}
+                    onPress={() => void savePlant()}
+                  />
+                </View>
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1044,35 +1427,176 @@ function DiseasesScreen({
   loading: boolean;
 }) {
   const [search, setSearch] = useState("");
-  const filtered = diseases.filter((disease) =>
-    `${disease.name_vi ?? ""} ${disease.name ?? ""} ${disease.plant?.name ?? ""}`
+  const [selectedPlant, setSelectedPlant] = useState("");
+  const plantTypes = [
+    ...new Set(
+      diseases
+        .map((disease) => disease.plant)
+        .filter((plant): plant is string => Boolean(plant)),
+    ),
+  ].sort();
+  const filtered = diseases.filter((disease) => {
+    const matchesSearch = `${disease.name ?? ""} ${disease.name_vi ?? ""} ${disease.code ?? ""} ${disease.plant ?? ""}`
       .toLowerCase()
-      .includes(search.toLowerCase()),
-  );
+      .includes(search.trim().toLowerCase());
+    return matchesSearch && (!selectedPlant || disease.plant === selectedPlant);
+  });
   return (
     <View>
+      <Text style={styles.eyebrow}>PLANT KNOWLEDGE</Text>
       <Text style={styles.screenTitle}>Disease library</Text>
-      <Field label="Search diseases or plants" value={search} onChangeText={setSearch} />
+      <View style={styles.librarySummary}>
+        <View style={styles.librarySummaryCard}>
+          <View style={styles.librarySummaryIcon}>
+            <Ionicons name="medkit-outline" size={19} color={palette.green} />
+          </View>
+          <View>
+            <Text style={styles.librarySummaryValue}>{diseases.length}</Text>
+            <Text style={styles.librarySummaryLabel}>Diseases in library</Text>
+          </View>
+        </View>
+        <View style={styles.librarySummaryCard}>
+          <View style={[styles.librarySummaryIcon, styles.librarySpeciesIcon]}>
+            <Ionicons name="leaf-outline" size={19} color={palette.green} />
+          </View>
+          <View>
+            <Text style={styles.librarySummaryValue}>{plantTypes.length}</Text>
+            <Text style={styles.librarySummaryLabel}>Plant species</Text>
+          </View>
+        </View>
+      </View>
+      <Field
+        label="Search diseases"
+        value={search}
+        onChangeText={setSearch}
+      />
+      <Text style={styles.fieldLabel}>Plant type</Text>
+      <View style={styles.diseaseFilters}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: !selectedPlant }}
+          onPress={() => setSelectedPlant("")}
+          style={[styles.diseaseFilter, !selectedPlant && styles.diseaseFilterSelected]}
+        >
+          <Text style={[styles.diseaseFilterText, !selectedPlant && styles.diseaseFilterTextSelected]}>
+            All plants
+          </Text>
+        </Pressable>
+        {plantTypes.map((plant) => (
+          <Pressable
+            key={plant}
+            accessibilityRole="button"
+            accessibilityState={{ selected: selectedPlant === plant }}
+            onPress={() => setSelectedPlant(plant)}
+            style={[styles.diseaseFilter, selectedPlant === plant && styles.diseaseFilterSelected]}
+          >
+            <Text style={[styles.diseaseFilterText, selectedPlant === plant && styles.diseaseFilterTextSelected]}>
+              {plant}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       {filtered.map((disease) => (
-        <View key={disease.id ?? disease.code ?? disease.name} style={styles.card}>
-          <Text style={styles.cardTitle}>
-            {disease.name || disease.name_vi || disease.code}
-          </Text>
-          {disease.plant?.name ? (
-            <Text style={styles.eyebrow}>{disease.plant.name}</Text>
-          ) : null}
-          {disease.symptoms ? (
-            <Text style={styles.bodyText}>Symptoms: {disease.symptoms}</Text>
-          ) : null}
-          {disease.recommendation ? (
-            <Text style={styles.bodyText}>Recommendations: {disease.recommendation}</Text>
-          ) : null}
-        </View>
+        <DiseaseCard
+          key={disease.id ?? disease.code ?? disease.name}
+          disease={disease}
+        />
       ))}
       {!filtered.length && !loading ? (
         <EmptyState text="No matching diseases found." />
       ) : null}
+    </View>
+  );
+}
+
+function DiseaseCard({ disease }: { disease: ApiDisease }) {
+  const [expanded, setExpanded] = useState(false);
+  const [imageUnavailable, setImageUnavailable] = useState(false);
+  const imagePath = disease.canonical_class_id
+    ? apiUrl(`/api/v1/diseases/${encodeURIComponent(disease.canonical_class_id)}/sample`)
+    : disease.image_url || "";
+  const diseaseName =
+    disease.name ||
+    disease.name_vi ||
+    disease.code?.split("__").pop()?.replace(/_/g, " ") ||
+    "Unknown disease";
+
+  return (
+    <View style={[styles.card, styles.diseaseCard]}>
+      {imagePath && !imageUnavailable ? (
+        <Image
+          source={{ uri: imagePath }}
+          style={styles.diseaseSample}
+          resizeMode="cover"
+          onError={() => setImageUnavailable(true)}
+        />
+      ) : (
+        <View style={[styles.diseaseSample, styles.diseaseSamplePlaceholder]}>
+          <Ionicons name="leaf-outline" size={30} color={palette.green} />
+          <Text style={styles.diseaseSamplePlaceholderText}>Sample image unavailable</Text>
+        </View>
+      )}
+      <Text style={styles.diseasePlantLabel}>{disease.plant || "Plant"}</Text>
+      <Text style={styles.diseaseTitle}>{diseaseName}</Text>
+      <Text style={styles.diseaseSymptoms}>
+        {disease.symptoms || "No English symptom description is available yet."}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={styles.diseaseGuidanceToggle}
+      >
+        <Text style={styles.diseaseGuidanceToggleText}>Causes and care guidance</Text>
+        <Ionicons
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={palette.green}
+        />
+      </Pressable>
+      {expanded ? (
+        <View style={styles.diseaseGuidance}>
+          <DiseaseGuidanceRow label="Pathogen" value={disease.pathogen} fallback="Not applicable" />
+          <DiseaseGuidanceRow
+            label="Symptoms"
+            value={disease.symptoms}
+            fallback="No English symptom description is available yet."
+          />
+          <DiseaseGuidanceRow
+            label="Conditions"
+            value={disease.conditions}
+            fallback="Conditions depend on the plant and disease."
+          />
+          <DiseaseGuidanceRow
+            label="Treatment"
+            value={disease.treatment}
+            fallback="Remove heavily affected leaves and follow local plant-health guidance."
+          />
+          <DiseaseGuidanceRow
+            label="Prevention"
+            value={disease.prevention}
+            fallback="Maintain airflow, water at the base, and monitor the plant regularly."
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function DiseaseGuidanceRow({
+  label,
+  value,
+  fallback,
+}: {
+  label: string;
+  value?: string;
+  fallback: string;
+}) {
+  return (
+    <View style={styles.diseaseGuidanceRow}>
+      <Text style={styles.diseaseGuidanceLabel}>{label}</Text>
+      <Text style={styles.diseaseGuidanceText}>{value || fallback}</Text>
     </View>
   );
 }
@@ -1096,6 +1620,14 @@ function ProfileScreen({
   const [error, setError] = useState("");
 
   async function saveProfile() {
+    if (Boolean(currentPassword) !== Boolean(newPassword)) {
+      setError("Enter both your current and new password to change it.");
+      return;
+    }
+    if (newPassword && newPassword.length < 8) {
+      setError("The new password must be at least 8 characters.");
+      return;
+    }
     setBusy(true);
     setError("");
     setMessage("");
@@ -1106,7 +1638,19 @@ function ProfileScreen({
         body: JSON.stringify({ name: name.trim() }),
       });
       onUserUpdate(updated);
-      setMessage("Profile updated.");
+      if (currentPassword && newPassword) {
+        await apiRequest("/api/v1/auth/password", token, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            current_password: currentPassword,
+            new_password: newPassword,
+          }),
+        });
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setMessage("Profile updated successfully.");
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -1115,53 +1659,64 @@ function ProfileScreen({
   }
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.eyebrow}>ACCOUNT</Text>
-      <Field label="Full name" value={name} onChangeText={setName} />
-      <Text style={styles.bodyText}>{user.email}</Text>
-      <Text style={styles.hint}>Role: {user.role}</Text>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      {message ? <Text style={styles.successText}>{message}</Text> : null}
-      <PrimaryButton
-        label={busy ? "Saving..." : "Save profile"}
-        disabled={busy || !name.trim()}
-        onPress={() => void saveProfile()}
-      />
-      <SectionTitle title="Change password" />
-      <Field
-        label="Current password"
-        value={currentPassword}
-        onChangeText={setCurrentPassword}
-        secureTextEntry
-      />
-      <Field
-        label="New password (at least 8 characters)"
-        value={newPassword}
-        onChangeText={setNewPassword}
-        secureTextEntry
-      />
-      <PrimaryButton
-        label="Update password"
-        disabled={!currentPassword || newPassword.length < 8}
-        onPress={() => {
-          void apiRequest("/api/v1/auth/password", token, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              current_password: currentPassword,
-              new_password: newPassword,
-            }),
-          })
-            .then(() => {
-              setCurrentPassword("");
-              setNewPassword("");
-              setMessage("Password updated.");
-              setError("");
-            })
-            .catch((reason: unknown) => setError(errorMessage(reason)));
-        }}
-      />
-      <PrimaryButton label="Log out" onPress={() => void onLogout()} />
+    <View style={styles.profileScreen}>
+      <View style={styles.profileHero}>
+        <View style={styles.profileAvatar}>
+          <Text style={styles.profileAvatarText}>{name.trim().charAt(0).toUpperCase() || "U"}</Text>
+        </View>
+        <View style={styles.profileHeroCopy}>
+          <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+          <Text style={styles.profileHeroName}>{user.name}</Text>
+          <Text style={styles.profileHeroEmail}>{user.email}</Text>
+        </View>
+        <View style={styles.profileRoleBadge}>
+          <Ionicons name="shield-checkmark-outline" size={14} color={palette.green} />
+          <Text style={styles.profileRoleText}>{user.role === "ADMIN" ? "Administrator" : "Plant grower"}</Text>
+        </View>
+      </View>
+      <View style={[styles.card, styles.profilePanel]}>
+        <View style={styles.profileSectionHeading}>
+          <View style={styles.profileSectionIcon}>
+            <Ionicons name="person-outline" size={18} color={palette.green} />
+          </View>
+          <View style={styles.profileSectionCopy}>
+            <Text style={styles.cardTitle}>Personal information</Text>
+            <Text style={styles.profileSectionSubtitle}>Manage the details associated with your account.</Text>
+          </View>
+        </View>
+        <Field label="Full name" value={name} onChangeText={setName} />
+        <Text style={styles.fieldLabel}>Email address</Text>
+        <Text style={styles.profileEmailField}>{user.email}</Text>
+        <View style={[styles.profileSectionHeading, styles.profilePasswordHeading]}>
+          <View style={[styles.profileSectionIcon, styles.profileKeyIcon]}>
+            <Ionicons name="key-outline" size={18} color="#7042a6" />
+          </View>
+          <View style={styles.profileSectionCopy}>
+            <Text style={styles.cardTitle}>Password</Text>
+            <Text style={styles.profileSectionSubtitle}>Leave both fields empty to keep your current password.</Text>
+          </View>
+        </View>
+        <Field
+          label="Current password"
+          value={currentPassword}
+          onChangeText={setCurrentPassword}
+          secureTextEntry
+        />
+        <Field
+          label="New password"
+          value={newPassword}
+          onChangeText={setNewPassword}
+          secureTextEntry
+        />
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        {message ? <Text style={styles.successText}>{message}</Text> : null}
+        <PrimaryButton
+          label={busy ? "Saving..." : "Save changes"}
+          disabled={busy || !name.trim()}
+          onPress={() => void saveProfile()}
+        />
+      </View>
+      <SecondaryButton label="Log out" onPress={() => void onLogout()} />
     </View>
   );
 }
@@ -1253,7 +1808,7 @@ function CareScreen({
         <View style={styles.careHeroIcon}><Text style={styles.careHeroEmoji}>🌿</Text></View>
         <Text style={styles.eyebrow}>HEALTHY PLANTS START WITH GOOD ROUTINES</Text>
         <Text style={styles.careHeroTitle}>Care schedule</Text>
-        <Text style={styles.bodyText}>Log activities and schedule reminders so every plant gets timely care.</Text>
+        <Text style={styles.bodyText}>Keep completed activities in your log and future plans in your reminders.</Text>
         <View style={styles.careStats}>
           <View style={styles.careStat}><Text style={styles.careStatValue}>{careLogs.length}</Text><Text style={styles.careStatLabel}>Activities logged</Text></View>
           <View style={styles.careStat}><Text style={styles.careStatValue}>{reminders.filter((reminder) => !reminder.completed).length}</Text><Text style={styles.careStatLabel}>Tasks to do</Text></View>
@@ -1261,10 +1816,10 @@ function CareScreen({
       </View>
       <View style={styles.careFormCard}>
         <View style={styles.careFormHeading}>
-          <View style={styles.careFormIcon}><Text style={styles.careFormEmoji}>▤</Text></View>
-          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>CARE LOG</Text><Text style={styles.careFormTitle}>Log an activity</Text><Text style={styles.careFormSubtitle}>Record something you have done for your plant.</Text></View>
+          <View style={styles.careFormIcon}><Ionicons name="checkmark-done-outline" size={23} color={palette.green} /></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>ALREADY DONE</Text><Text style={styles.careFormTitle}>Log completed care</Text><Text style={styles.careFormSubtitle}>Record an activity you have already done. This does not schedule a reminder.</Text></View>
         </View>
-        <Field label="Activity" value={kind} onChangeText={setKind} />
+        <Field label="Completed activity" value={kind} onChangeText={setKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
             <Text style={styles.fieldLabel}>Plant</Text>
@@ -1275,14 +1830,14 @@ function CareScreen({
           </View>
         ) : null}
         <Field label="Notes" value={note} onChangeText={setNote} multiline />
-        <PrimaryButton label={busy ? "Saving..." : "Save care log"} disabled={busy} onPress={() => void createCareLog()} />
+        <PrimaryButton label={busy ? "Saving..." : "Record activity"} disabled={busy} onPress={() => void createCareLog()} />
       </View>
       <View style={styles.careFormCard}>
         <View style={styles.careFormHeading}>
-          <View style={[styles.careFormIcon, styles.careReminderIcon]}><Text style={[styles.careFormEmoji, styles.careReminderEmoji]}>◷</Text></View>
-          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>REMINDERS</Text><Text style={styles.careFormTitle}>Schedule plant care</Text><Text style={styles.careFormSubtitle}>Choose a task and when you want to be reminded.</Text></View>
+          <View style={[styles.careFormIcon, styles.careReminderIcon]}><Ionicons name="calendar-outline" size={22} color="#7042a6" /></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>PLAN AHEAD</Text><Text style={styles.careFormTitle}>Schedule future care</Text><Text style={styles.careFormSubtitle}>Choose a task and a future time. It appears in Upcoming tasks until completed.</Text></View>
         </View>
-        <Field label="Task" value={reminderKind} onChangeText={setReminderKind} />
+        <Field label="Planned task" value={reminderKind} onChangeText={setReminderKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
             <Text style={styles.fieldLabel}>Plant</Text>
@@ -1292,13 +1847,13 @@ function CareScreen({
             </View>
           </View>
         ) : null}
-        <Field label="Date and time (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
+        <Field label="Reminder date and time (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
         <Text style={styles.careInputHint}>Example: 2026-12-17T09:00:00.000Z</Text>
         <Field label="Notes (optional)" value={reminderNote} onChangeText={setReminderNote} multiline />
-        <PrimaryButton label={busy ? "Saving..." : "Create reminder"} disabled={busy} onPress={() => void createReminder()} />
+        <PrimaryButton label={busy ? "Saving..." : "Schedule reminder"} disabled={busy} onPress={() => void createReminder()} />
       </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>CARE LOG</Text><Text style={styles.careSectionTitle}>Recent activity</Text></View><Text style={styles.careCount}>{careLogs.length}</Text></View>
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>COMPLETED</Text><Text style={styles.careSectionTitle}>Activity log</Text></View><Text style={styles.careCount}>{careLogs.length}</Text></View>
       {careLogs.length ? careLogs.map((log) => (
         <View key={log.id} style={styles.careLogCard}>
           <View style={styles.careLogIcon}><Text style={styles.careLogLeaf}>🌱</Text></View>
@@ -1317,10 +1872,10 @@ function CareScreen({
           </View>
         </View>
       )) : <EmptyState text="No care activities yet." />}
-      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>PLAN</Text><Text style={styles.careSectionTitle}>Upcoming tasks</Text></View><Text style={styles.careCount}>{reminders.filter((reminder) => !reminder.completed).length}</Text></View>
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>SCHEDULED</Text><Text style={styles.careSectionTitle}>Upcoming tasks</Text></View><Text style={styles.careCount}>{reminders.filter((reminder) => !reminder.completed).length}</Text></View>
       {reminders.length ? reminders.map((reminder) => (
         <View key={reminder.id} style={[styles.careReminderCard, reminder.completed && styles.careReminderCompleted]}>
-          <View style={styles.careReminderCardIcon}><Text style={styles.careReminderCardEmoji}>◷</Text></View>
+          <View style={styles.careReminderCardIcon}><Ionicons name="calendar-outline" size={20} color="#7042a6" /></View>
           <View style={styles.careReminderCardContent}>
             <View style={styles.careLogHeading}>
               <Text style={styles.cardTitle}>{reminder.kind}</Text>
@@ -1394,59 +1949,6 @@ function NotificationsScreen({
         </View>
       ))}
       {!notifications.length ? <EmptyState text="You don't have any notifications." /> : null}
-    </View>
-  );
-}
-
-function QuestionScreen() {
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function ask() {
-    if (!question.trim()) return;
-    setBusy(true);
-    setError("");
-    setAnswer("");
-    try {
-      const response = await apiRequest<{ answer: string }>("/api/v1/qa", "", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: question.trim() }),
-      });
-      setAnswer(response.answer);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <View>
-      <Text style={styles.screenTitle}>Plant care Q&A</Text>
-      <Text style={styles.bodyText}>
-        Ask a question in English to get plant care suggestions.
-      </Text>
-      <Field
-        label="Your question"
-        value={question}
-        onChangeText={setQuestion}
-        multiline
-      />
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      <PrimaryButton
-        label={busy ? "Finding an answer..." : "Ask question"}
-        disabled={busy || !question.trim()}
-        onPress={() => void ask()}
-      />
-      {answer ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Answer</Text>
-          <Text style={styles.bodyText}>{answer}</Text>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -2047,6 +2549,259 @@ const styles = StyleSheet.create({
     padding: 16,
     marginTop: 10,
   },
+  plantsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    marginBottom: 8,
+  },
+  addPlantButton: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 13,
+    borderRadius: 12,
+    backgroundColor: palette.green,
+  },
+  addPlantButtonText: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
+  plantCard: { gap: 12, borderRadius: 18, padding: 17 },
+  plantCardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+  plantCardPhoto: {
+    width: 58,
+    height: 58,
+    borderRadius: 14,
+    backgroundColor: palette.greenLight,
+  },
+  plantCardIcon: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 16,
+    backgroundColor: palette.greenLight,
+  },
+  plantCardDetails: { flex: 1, minWidth: 0 },
+  plantCardSpecies: { color: palette.green, fontSize: 12, fontWeight: "700" },
+  plantCardMeta: {
+    paddingTop: 9,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  plantCardMetaLabel: { color: palette.muted, fontSize: 11, fontWeight: "700" },
+  plantCardMetaValue: { color: palette.text, fontSize: 13, lineHeight: 19, marginTop: 3 },
+  plantHealthSummary: {
+    gap: 9,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 14,
+    backgroundColor: "#f8fbf8",
+  },
+  plantHealthHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  diagnosePlantButton: {
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 99,
+    backgroundColor: palette.greenLight,
+  },
+  diagnosePlantButtonText: { color: palette.green, fontSize: 11, fontWeight: "800" },
+  plantDiagnosisInfo: { gap: 4 },
+  plantDiagnosisName: { color: palette.text, fontSize: 14, fontWeight: "800" },
+  plantDiagnosisMeta: { color: palette.muted, fontSize: 11, lineHeight: 16 },
+  plantHistoryLink: { alignSelf: "flex-start", marginTop: 2 },
+  plantHistoryLinkText: { color: palette.green, fontSize: 12, fontWeight: "800" },
+  plantActions: { flexDirection: "row", gap: 8 },
+  plantModalBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(20, 35, 25, 0.48)",
+  },
+  plantModalKeyboard: { justifyContent: "flex-end", flex: 1 },
+  plantModal: {
+    maxHeight: "92%",
+    paddingTop: 18,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: palette.surface,
+  },
+  plantModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  plantModalTitle: { color: palette.text, fontSize: 19, fontWeight: "800" },
+  plantModalContent: { padding: 20, paddingBottom: 32 },
+  plantPhotoPreview: {
+    width: "100%",
+    aspectRatio: 16 / 10,
+    borderRadius: 14,
+    backgroundColor: "#edf5ef",
+    marginBottom: 10,
+  },
+  plantPhotoPlaceholder: { alignItems: "center", justifyContent: "center", gap: 8 },
+  plantPhotoPlaceholderText: { color: palette.muted, fontSize: 12 },
+  plantModalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
+  librarySummary: { flexDirection: "row", gap: 10, marginVertical: 10 },
+  librarySummaryCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 14,
+    backgroundColor: palette.surface,
+  },
+  librarySummaryIcon: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 11,
+    backgroundColor: palette.greenLight,
+  },
+  librarySpeciesIcon: { backgroundColor: "#f0e9ff" },
+  librarySummaryValue: { color: palette.greenDark, fontSize: 18, fontWeight: "800" },
+  librarySummaryLabel: { color: palette.muted, fontSize: 10, marginTop: 2 },
+  diseaseFilters: { flexDirection: "row", flexWrap: "wrap", marginBottom: 8 },
+  diseaseFilter: {
+    marginRight: 7,
+    marginBottom: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 99,
+    backgroundColor: palette.surface,
+  },
+  diseaseFilterSelected: { borderColor: palette.green, backgroundColor: palette.greenLight },
+  diseaseFilterText: { color: palette.muted, fontSize: 11, fontWeight: "700" },
+  diseaseFilterTextSelected: { color: palette.green },
+  diseaseCard: { gap: 9, padding: 14, borderRadius: 17 },
+  diseaseSample: {
+    width: "100%",
+    aspectRatio: 16 / 10,
+    borderRadius: 12,
+    backgroundColor: "#edf5ef",
+  },
+  diseaseSamplePlaceholder: { alignItems: "center", justifyContent: "center", gap: 8 },
+  diseaseSamplePlaceholderText: { color: palette.muted, fontSize: 12 },
+  diseasePlantLabel: {
+    color: palette.green,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  diseaseTitle: { color: palette.text, fontSize: 17, fontWeight: "800" },
+  diseaseSymptoms: { color: palette.muted, fontSize: 13, lineHeight: 19 },
+  diseaseGuidanceToggle: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  diseaseGuidanceToggleText: { color: palette.greenDark, fontSize: 13, fontWeight: "800" },
+  diseaseGuidance: { gap: 10, paddingTop: 4 },
+  diseaseGuidanceRow: { gap: 3 },
+  diseaseGuidanceLabel: { color: palette.text, fontSize: 12, fontWeight: "800" },
+  diseaseGuidanceText: { color: palette.muted, fontSize: 12, lineHeight: 18 },
+  profileScreen: { gap: 12 },
+  profileHero: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 18,
+    backgroundColor: "#eff8f0",
+  },
+  profileAvatar: {
+    width: 50,
+    height: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 16,
+    backgroundColor: palette.greenLight,
+  },
+  profileAvatarText: { color: palette.green, fontSize: 20, fontWeight: "800" },
+  profileHeroCopy: { flex: 1, minWidth: 120 },
+  profileHeroName: { color: palette.text, fontSize: 17, fontWeight: "800" },
+  profileHeroEmail: { color: palette.muted, fontSize: 12, marginTop: 3 },
+  profileRoleBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 99,
+    backgroundColor: palette.surface,
+  },
+  profileRoleText: { color: palette.green, fontSize: 10, fontWeight: "800" },
+  profilePanel: { padding: 16, borderRadius: 18 },
+  profileSectionHeading: { flexDirection: "row", alignItems: "center", gap: 11, marginBottom: 14 },
+  profileSectionIcon: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: palette.greenLight,
+  },
+  profileSectionCopy: { flex: 1 },
+  profileSectionSubtitle: { color: palette.muted, fontSize: 11, lineHeight: 16, marginTop: 2 },
+  profileEmailField: {
+    minHeight: 48,
+    marginTop: -7,
+    marginBottom: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 12,
+    backgroundColor: "#f3f6f3",
+    color: palette.muted,
+    fontSize: 14,
+  },
+  profilePasswordHeading: {
+    paddingTop: 15,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  profileKeyIcon: { backgroundColor: "#f0e9ff" },
+  historyFilter: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    marginBottom: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 99,
+    backgroundColor: palette.greenLight,
+  },
+  historyFilterText: { color: palette.green, fontSize: 11, fontWeight: "700" },
   careHero: {
     backgroundColor: "#eff8f0",
     borderWidth: 1,
@@ -2096,8 +2851,6 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   careReminderIcon: { backgroundColor: "#f0e9ff" },
-  careFormEmoji: { color: palette.green, fontSize: 21, fontWeight: "800" },
-  careReminderEmoji: { color: "#7042a6" },
   careFormHeadingCopy: { flex: 1 },
   careFormTitle: { color: palette.text, fontSize: 17, fontWeight: "800" },
   careFormSubtitle: { color: palette.muted, fontSize: 12, marginTop: 3 },
@@ -2234,4 +2987,57 @@ const styles = StyleSheet.create({
   },
   resultTitle: { color: palette.text, fontSize: 20, fontWeight: "800", marginBottom: 8 },
   disclaimer: { color: palette.muted, fontSize: 11, lineHeight: 17, marginTop: 14 },
+  diagnosisModalBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(20, 35, 25, 0.48)",
+  },
+  diagnosisModal: {
+    maxHeight: "86%",
+    backgroundColor: palette.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 20,
+  },
+  diagnosisModalHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  diagnosisModalHeadingCopy: { flex: 1, paddingRight: 12 },
+  diagnosisModalTitle: { color: palette.text, fontSize: 21, fontWeight: "800", marginTop: 4 },
+  diagnosisModalClose: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 19,
+    backgroundColor: palette.greenLight,
+  },
+  diagnosisModalContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 30 },
+  diagnosisConfidence: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 14,
+    marginTop: 8,
+    borderRadius: 12,
+    backgroundColor: "#eff8f0",
+  },
+  diagnosisConfidenceLabel: { color: palette.text, fontWeight: "700" },
+  diagnosisConfidenceValue: { color: palette.green, fontSize: 18, fontWeight: "800" },
+  diagnosisPredictionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  diagnosisPredictionName: { flex: 1, color: palette.text, fontSize: 13 },
+  diagnosisPredictionConfidence: { color: palette.green, fontWeight: "800" },
 });
