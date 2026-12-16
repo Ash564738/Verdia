@@ -22,7 +22,7 @@ function withLocalApiNetwork(config) {
       delete mod.modResults.NSAppTransportSecurity?.NSAllowsLocalNetworking;
     } else {
       mod.modResults.NSLocalNetworkUsageDescription =
-        "Kết nối tới backend Smart Plant Care trong mạng nội bộ khi phát triển.";
+        "Connect to the Smart Plant Care backend on your local network during development.";
       mod.modResults.NSAppTransportSecurity = {
         ...mod.modResults.NSAppTransportSecurity,
         NSAllowsLocalNetworking: true,
