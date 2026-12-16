@@ -1,0 +1,62 @@
+Verdia / Smart Plant Care AI - source and data map
+==================================================
+
+APPLICATION
+  app/
+    main.py                 FastAPI routes and application startup
+    taxonomy.py             Canonical crop/disease registry reader
+    services/diagnosis.py   Loads models/plant_health.* and serves predictions
+    storage.py              PostgreSQL/Supabase storage and test-only SQLite
+  frontend/                 React web application
+  mobile/                   Expo Android/iOS application
+
+SOURCE DATA (original images, not model input manifests)
+  data/plantvillage/raw/color/  PlantVillage Color image source
+  data/plantdoc/train/          PlantDoc train source images
+  data/plantdoc/test/           PlantDoc held-out cross-domain test images
+
+DATA PIPELINE
+  label_mapping.yaml             Reviewed source-label mapping of record
+  ml/configs/plantdoc_label_mapping.json
+                                 Generated PlantDoc mapping view; do not edit
+  data/dataset_audit/            Recreated by audit; validity, hashes, splits
+  data/prepared/                 Recreated training manifests
+  data/registry/                 Required stable class IDs and mapping tables
+  data/manifests/                Optional full-export inventory/split CSVs
+  data/processed/                Optional full-export convenience copies
+  data/field_test_locked/        Optional empty expert-labelled holdout template
+  data/logs/                     Backend, diagnosis and training logs
+  Required audit/prepared/registry outputs have been rebuilt.
+  Active checkpoint: models/plant_health.pt (1.0.0+f2d91fc9e338).
+
+TRAIN / OFFLINE EVALUATION / WEB INFERENCE
+  scripts/audit_datasets.py
+  scripts/audit_perceptual_hashes.py
+  scripts/prepare_training_data.py
+  scripts/build_dataset_artifacts.py
+  scripts/build_dataset_manifest.py
+  scripts/export_project_manifests.py
+  scripts/prepare_domain_adaptation_data.py
+  scripts/validate_training_manifest.py
+  scripts/train.py               Reads train/validation only; drops test rows
+  scripts/evaluate.py            PlantVillage offline test or validation
+  scripts/evaluate_plantdoc.py   PlantDoc offline test; mapped and unknown rows
+  scripts/evaluation_metrics.py  Shared classification/calibration metrics
+
+  Website/mobile uploads go to private Supabase Storage. The backend runs
+  inference and stores diagnosis records in PostgreSQL. Uploads are never
+  automatically copied into train, validation, or offline test folders.
+
+MODEL ARTIFACTS
+  Generated only after the clean rebuild and training commands.
+
+CURRENT WORKFLOW
+  Training input:
+    data/prepared/domain_adaptation/manifest.csv
+  Current class set:
+    38 PlantVillage canonical classes; reviewed PlantDoc images augment classes.
+  The trainer reads only train and validation. Official tests never train/select.
+  PlantDoc: 28 named folders mapped; only root `unclassified` remains unmapped.
+  No current PlantDoc mapping has `ambiguous` or `uncertain` status.
+  A web-uploaded photo from outside either dataset still receives predictions
+  from the same 38-class model; out-of-domain images may be wrong or uncertain.

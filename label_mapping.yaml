@@ -355,51 +355,57 @@ mappings:
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Apple leaf
-  canonical_label: ''
+  canonical_label: Apple___healthy
   plant_species: Apple
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Healthy vs disease is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 3
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Apple rust leaf
-  canonical_label: ''
+  canonical_label: Apple___Cedar_apple_rust
   plant_species: Apple
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Rust subtype is not specified; do not assume Cedar apple rust.
+  disease_name: Cedar apple rust
+  mapping_status: verified
+  mapping_reason: User confirmed that this PlantDoc label maps to PlantVillage Apple Cedar apple rust.
+  class_index: 2
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Bell_pepper leaf
-  canonical_label: ''
+  canonical_label: Pepper,_bell___healthy
   plant_species: Bell pepper
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Healthy vs disease is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 19
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Bell_pepper leaf spot
-  canonical_label: ''
+  canonical_label: Pepper,_bell___Bacterial_spot
   plant_species: Bell pepper
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Leaf spot is not specific enough to assert bacterial spot.
+  disease_name: Bacterial spot
+  mapping_status: verified
+  mapping_reason: User confirmed that this PlantDoc label maps to PlantVillage Bell pepper Bacterial spot.
+  class_index: 18
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Blueberry leaf
-  canonical_label: ''
+  canonical_label: Blueberry___healthy
   plant_species: Blueberry
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Healthy vs disease is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 4
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Cherry leaf
-  canonical_label: ''
+  canonical_label: Cherry_(including_sour)___healthy
   plant_species: Cherry
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Healthy vs powdery mildew is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 6
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Corn Gray leaf spot
@@ -412,27 +418,30 @@ mappings:
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Corn leaf blight
-  canonical_label: ''
+  canonical_label: Corn_(maize)___Northern_Leaf_Blight
   plant_species: Corn
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Blight does not identify Northern Leaf Blight specifically.
+  disease_name: Northern Leaf Blight
+  mapping_status: verified
+  mapping_reason: User confirmed that this PlantDoc label maps to PlantVillage Corn Northern Leaf Blight.
+  class_index: 9
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Corn rust leaf
-  canonical_label: ''
+  canonical_label: Corn_(maize)___Common_rust_
   plant_species: Corn
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Rust subtype is not specified; do not assume common rust.
+  disease_name: Common rust
+  mapping_status: verified
+  mapping_reason: User confirmed that this PlantDoc label maps to PlantVillage Corn Common rust.
+  class_index: 8
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Peach leaf
-  canonical_label: ''
+  canonical_label: Peach___healthy
   plant_species: Peach
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Healthy vs bacterial spot is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 17
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Potato leaf early blight
@@ -454,19 +463,21 @@ mappings:
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Raspberry leaf
-  canonical_label: ''
+  canonical_label: Raspberry___healthy
   plant_species: Raspberry
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: No explicit health or disease annotation.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 23
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Soyabean leaf
-  canonical_label: ''
+  canonical_label: Soybean___healthy
   plant_species: Soybean
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: No explicit health or disease annotation.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 24
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Squash Powdery mildew leaf
@@ -479,11 +490,12 @@ mappings:
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Strawberry leaf
-  canonical_label: ''
+  canonical_label: Strawberry___healthy
   plant_species: Strawberry
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Healthy vs leaf scorch is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 27
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Tomato Early blight leaf
@@ -505,11 +517,12 @@ mappings:
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Tomato leaf
-  canonical_label: ''
+  canonical_label: Tomato___healthy
   plant_species: Tomato
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: The specific disease or healthy state is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 37
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: Tomato leaf bacterial spot
@@ -544,8 +557,7 @@ mappings:
   plant_species: Tomato
   disease_name: Tomato Yellow Leaf Curl Virus
   mapping_status: verified
-  mapping_reason: The PlantDoc class refers to tomato yellow leaf curl virus; verify against original annotations
-    before publication.
+  mapping_reason: The PlantDoc class refers to tomato yellow leaf curl virus; verify against original annotations before publication.
   class_index: 35
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
@@ -568,11 +580,12 @@ mappings:
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: grape leaf
-  canonical_label: ''
+  canonical_label: Grape___healthy
   plant_species: Grape
-  disease_name: ''
-  mapping_status: ambiguous
-  mapping_reason: Healthy vs disease is not stated.
+  disease_name: healthy
+  mapping_status: verified
+  mapping_reason: User confirmed that PlantDoc crop-only leaf labels without a disease name denote healthy leaves.
+  class_index: 14
 - dataset_name: PlantDoc
   source_version: 5467f6012d78d1c446145d5f582da6096f852ae8
   original_label: grape leaf black rot

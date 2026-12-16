@@ -1,0 +1,115 @@
+split,class_index,canonical_label,plant_species,disease_name,image_count
+train,0,Apple___Apple_scab,Apple,Apple scab,456
+train,1,Apple___Black_rot,Apple,Black rot,429
+train,2,Apple___Cedar_apple_rust,Apple,Cedar apple rust,199
+train,3,Apple___healthy,Apple,healthy,1212
+train,4,Blueberry___healthy,Blueberry,healthy,1058
+train,5,Cherry_(including_sour)___Powdery_mildew,Cherry,Powdery mildew,756
+train,6,Cherry_(including_sour)___healthy,Cherry,healthy,653
+train,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,Corn,Cercospora leaf spot Gray leaf spot,345
+train,8,Corn_(maize)___Common_rust_,Corn,Common rust,877
+train,9,Corn_(maize)___Northern_Leaf_Blight,Corn,Northern Leaf Blight,657
+train,10,Corn_(maize)___healthy,Corn,healthy,617
+train,11,Grape___Black_rot,Grape,Black rot,912
+train,12,Grape___Esca_(Black_Measles),Grape,Esca (Black Measles),987
+train,13,Grape___Leaf_blight_(Isariopsis_Leaf_Spot),Grape,Leaf blight (Isariopsis Leaf Spot),784
+train,14,Grape___healthy,Grape,healthy,291
+train,15,Orange___Haunglongbing_(Citrus_greening),Orange,Haunglongbing (Citrus greening),4117
+train,16,Peach___Bacterial_spot,Peach,Bacterial spot,1578
+train,17,Peach___healthy,Peach,healthy,264
+train,18,"Pepper,_bell___Bacterial_spot",Bell pepper,Bacterial spot,719
+train,19,"Pepper,_bell___healthy",Bell pepper,healthy,1069
+train,20,Potato___Early_blight,Potato,Early blight,752
+train,21,Potato___Late_blight,Potato,Late blight,708
+train,22,Potato___healthy,Potato,healthy,108
+train,23,Raspberry___healthy,Raspberry,healthy,193
+train,24,Soybean___healthy,Soybean,healthy,3689
+train,25,Squash___Powdery_mildew,Squash,Powdery mildew,1307
+train,26,Strawberry___Leaf_scorch,Strawberry,Leaf scorch,811
+train,27,Strawberry___healthy,Strawberry,healthy,336
+train,28,Tomato___Bacterial_spot,Tomato,Bacterial spot,1523
+train,29,Tomato___Early_blight,Tomato,Early blight,705
+train,30,Tomato___Late_blight,Tomato,Late blight,1383
+train,31,Tomato___Leaf_Mold,Tomato,Leaf Mold,700
+train,32,Tomato___Septoria_leaf_spot,Tomato,Septoria leaf spot,1286
+train,33,Tomato___Spider_mites Two-spotted_spider_mite,Tomato,Spider mites Two-spotted spider mite,1220
+train,34,Tomato___Target_Spot,Tomato,Target Spot,1004
+train,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato,Tomato Yellow Leaf Curl Virus,3814
+train,36,Tomato___Tomato_mosaic_virus,Tomato,Tomato mosaic virus,276
+train,37,Tomato___healthy,Tomato,healthy,1145
+validation,0,Apple___Apple_scab,Apple,Apple scab,47
+validation,1,Apple___Black_rot,Apple,Black rot,46
+validation,2,Apple___Cedar_apple_rust,Apple,Cedar apple rust,24
+validation,3,Apple___healthy,Apple,healthy,137
+validation,4,Blueberry___healthy,Blueberry,healthy,120
+validation,5,Cherry_(including_sour)___Powdery_mildew,Cherry,Powdery mildew,77
+validation,6,Cherry_(including_sour)___healthy,Cherry,healthy,78
+validation,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,Corn,Cercospora leaf spot Gray leaf spot,39
+validation,8,Corn_(maize)___Common_rust_,Corn,Common rust,98
+validation,9,Corn_(maize)___Northern_Leaf_Blight,Corn,Northern Leaf Blight,71
+validation,10,Corn_(maize)___healthy,Corn,healthy,75
+validation,11,Grape___Black_rot,Grape,Black rot,100
+validation,12,Grape___Esca_(Black_Measles),Grape,Esca (Black Measles),112
+validation,13,Grape___Leaf_blight_(Isariopsis_Leaf_Spot),Grape,Leaf blight (Isariopsis Leaf Spot),88
+validation,14,Grape___healthy,Grape,healthy,32
+validation,15,Orange___Haunglongbing_(Citrus_greening),Orange,Haunglongbing (Citrus greening),410
+validation,16,Peach___Bacterial_spot,Peach,Bacterial spot,177
+validation,17,Peach___healthy,Peach,healthy,25
+validation,18,"Pepper,_bell___Bacterial_spot",Bell pepper,Bacterial spot,112
+validation,19,"Pepper,_bell___healthy",Bell pepper,healthy,126
+validation,20,Potato___Early_blight,Potato,Early blight,84
+validation,21,Potato___Late_blight,Potato,Late blight,80
+validation,22,Potato___healthy,Potato,healthy,12
+validation,23,Raspberry___healthy,Raspberry,healthy,16
+validation,24,Soybean___healthy,Soybean,healthy,428
+validation,25,Squash___Powdery_mildew,Squash,Powdery mildew,144
+validation,26,Strawberry___Leaf_scorch,Strawberry,Leaf scorch,98
+validation,27,Strawberry___healthy,Strawberry,healthy,40
+validation,28,Tomato___Bacterial_spot,Tomato,Bacterial spot,168
+validation,29,Tomato___Early_blight,Tomato,Early blight,80
+validation,30,Tomato___Late_blight,Tomato,Late blight,138
+validation,31,Tomato___Leaf_Mold,Tomato,Leaf Mold,80
+validation,32,Tomato___Septoria_leaf_spot,Tomato,Septoria leaf spot,148
+validation,33,Tomato___Spider_mites Two-spotted_spider_mite,Tomato,Spider mites Two-spotted spider mite,136
+validation,34,Tomato___Target_Spot,Tomato,Target Spot,112
+validation,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato,Tomato Yellow Leaf Curl Virus,443
+validation,36,Tomato___Tomato_mosaic_virus,Tomato,Tomato mosaic virus,31
+validation,37,Tomato___healthy,Tomato,healthy,106
+test,0,Apple___Apple_scab,Apple,Apple scab,127
+test,1,Apple___Black_rot,Apple,Black rot,146
+test,2,Apple___Cedar_apple_rust,Apple,Cedar apple rust,52
+test,3,Apple___healthy,Apple,healthy,286
+test,4,Blueberry___healthy,Blueberry,healthy,324
+test,5,Cherry_(including_sour)___Powdery_mildew,Cherry,Powdery mildew,219
+test,6,Cherry_(including_sour)___healthy,Cherry,healthy,123
+test,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,Corn,Cercospora leaf spot Gray leaf spot,107
+test,8,Corn_(maize)___Common_rust_,Corn,Common rust,217
+test,9,Corn_(maize)___Northern_Leaf_Blight,Corn,Northern Leaf Blight,220
+test,10,Corn_(maize)___healthy,Corn,healthy,250
+test,11,Grape___Black_rot,Grape,Black rot,168
+test,12,Grape___Esca_(Black_Measles),Grape,Esca (Black Measles),284
+test,13,Grape___Leaf_blight_(Isariopsis_Leaf_Spot),Grape,Leaf blight (Isariopsis Leaf Spot),204
+test,14,Grape___healthy,Grape,healthy,100
+test,15,Orange___Haunglongbing_(Citrus_greening),Orange,Haunglongbing (Citrus greening),980
+test,16,Peach___Bacterial_spot,Peach,Bacterial spot,542
+test,17,Peach___healthy,Peach,healthy,71
+test,18,"Pepper,_bell___Bacterial_spot",Bell pepper,Bacterial spot,166
+test,19,"Pepper,_bell___healthy",Bell pepper,healthy,283
+test,20,Potato___Early_blight,Potato,Early blight,164
+test,21,Potato___Late_blight,Potato,Late blight,212
+test,22,Potato___healthy,Potato,healthy,32
+test,23,Raspberry___healthy,Raspberry,healthy,162
+test,24,Soybean___healthy,Soybean,healthy,973
+test,25,Squash___Powdery_mildew,Squash,Powdery mildew,378
+test,26,Strawberry___Leaf_scorch,Strawberry,Leaf scorch,200
+test,27,Strawberry___healthy,Strawberry,healthy,80
+test,28,Tomato___Bacterial_spot,Tomato,Bacterial spot,436
+test,29,Tomato___Early_blight,Tomato,Early blight,215
+test,30,Tomato___Late_blight,Tomato,Late blight,375
+test,31,Tomato___Leaf_Mold,Tomato,Leaf Mold,172
+test,32,Tomato___Septoria_leaf_spot,Tomato,Septoria leaf spot,337
+test,33,Tomato___Spider_mites Two-spotted_spider_mite,Tomato,Spider mites Two-spotted spider mite,320
+test,34,Tomato___Target_Spot,Tomato,Target Spot,288
+test,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato,Tomato Yellow Leaf Curl Virus,1100
+test,36,Tomato___Tomato_mosaic_virus,Tomato,Tomato mosaic virus,66
+test,37,Tomato___healthy,Tomato,healthy,330

@@ -129,9 +129,11 @@ class DiagnosisService:
         metadata_path = checkpoint.with_suffix(".metadata.json")
         training_path = checkpoint.with_suffix(".training.json")
         evaluation_path = checkpoint.with_suffix(".evaluation.json")
+        plantdoc_evaluation_path = checkpoint.with_suffix(".plantdoc-evaluation.json")
         metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.exists() else {}
         training = json.loads(training_path.read_text(encoding="utf-8")) if training_path.exists() else {}
         evaluation = json.loads(evaluation_path.read_text(encoding="utf-8")) if evaluation_path.exists() else {}
+        plantdoc_evaluation = json.loads(plantdoc_evaluation_path.read_text(encoding="utf-8")) if plantdoc_evaluation_path.exists() else {}
         active_path = self._checkpoint_path if self._model is not None and self._checkpoint_path else checkpoint
         import torch
 
@@ -146,6 +148,12 @@ class DiagnosisService:
             and evaluation.get("dataset") == "PlantVillage official test"
             and bool(evaluation.get("confusion_matrix"))
             and bool(evaluation.get("per_class"))
+        )
+        plantdoc_evaluation_is_current = (
+            checkpoint_current
+            and plantdoc_evaluation.get("checkpoint_sha256") == active_checkpoint_sha256
+            and plantdoc_evaluation.get("dataset") == "PlantDoc official test"
+            and bool(plantdoc_evaluation.get("mapped_metrics"))
         )
         return {
             "status": self.model_status,
@@ -168,6 +176,26 @@ class DiagnosisService:
             "requested_epochs": training.get("requested_epochs"),
             "plantvillage_test_accuracy": evaluation.get("accuracy") if evaluation_is_current else None,
             "plantvillage_test_macro_f1": evaluation.get("macro_f1") if evaluation_is_current else None,
+            "plantdoc_test_accuracy": (
+                plantdoc_evaluation["mapped_metrics"].get("accuracy")
+                if plantdoc_evaluation_is_current
+                else None
+            ),
+            "plantdoc_test_macro_f1": (
+                plantdoc_evaluation["mapped_metrics"].get("macro_f1")
+                if plantdoc_evaluation_is_current
+                else None
+            ),
+            "plantdoc_test_known_rejection_rate": (
+                plantdoc_evaluation.get("known_rejection_rate")
+                if plantdoc_evaluation_is_current
+                else None
+            ),
+            "plantdoc_test_mapped_samples": (
+                plantdoc_evaluation.get("mapped_known_samples")
+                if plantdoc_evaluation_is_current
+                else None
+            ),
         }
 
     @staticmethod

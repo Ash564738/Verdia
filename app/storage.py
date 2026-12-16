@@ -4,6 +4,7 @@ import json
 import os
 import logging
 import sqlite3
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,7 +16,7 @@ from app.config import APP_ENV
 logger = logging.getLogger("smart-plant-care.storage")
 
 
-DB_PATH = Path(os.getenv("DATABASE_PATH", Path(__file__).parents[1] / "data" / "smart_plant_care.db"))
+DB_PATH = Path(os.getenv("DATABASE_PATH", Path(tempfile.gettempdir()) / f"smart-plant-care-tests-{os.getpid()}.db"))
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
 

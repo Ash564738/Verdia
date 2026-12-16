@@ -65,10 +65,13 @@ def test_registration_writes_an_audit_record(client: TestClient) -> None:
 def test_current_detailed_evaluation_is_reported_for_active_checkpoint(client: TestClient) -> None:
     model_info = client.get("/api/v1/model/info")
     assert model_info.status_code == 200
-    assert model_info.json()["plantvillage_test_accuracy"] == pytest.approx(0.9960780651788216)
-    assert model_info.json()["plantvillage_test_macro_f1"] == pytest.approx(0.994548732907558)
+    assert model_info.json()["plantvillage_test_accuracy"] == pytest.approx(0.9963582033803343)
+    assert model_info.json()["plantvillage_test_macro_f1"] == pytest.approx(0.9941896837954118)
+    assert model_info.json()["plantdoc_test_accuracy"] == pytest.approx(0.5644444444444444)
+    assert model_info.json()["plantdoc_test_macro_f1"] == pytest.approx(0.5598540934024251)
+    assert model_info.json()["plantdoc_test_known_rejection_rate"] == pytest.approx(0.6133333333333333)
     evaluation = main_module.admin_evaluations({})
-    assert evaluation["evaluation"]["checkpoint_sha256"] == "9e88a08f63e24b46ecd8d95c81aaa31edee3d22e1aef359285d5cac42014afce"
+    assert evaluation["evaluation"]["checkpoint_sha256"] == "e93b4ed2b4c2baf330ede9efee431837f8c91ea12cf7e6b1bf83722c68251b17"
     assert evaluation["evaluation"]["samples"] == 10709
     assert "macro_precision" in evaluation["metrics"]
 
@@ -92,7 +95,7 @@ def test_model_registry_archives_obsolete_active_versions(client: TestClient) ->
             ).fetchall()
         assert obsolete["status"] == "archived"
         assert len(active) == 1
-        assert active[0]["version"] == "1.0.0+9e88a08f63e2"
+        assert active[0]["version"] == "1.0.0+e93b4ed2b4c2"
     finally:
         with connection() as db:
             db.execute("DELETE FROM model_versions WHERE version=?", ("test-obsolete-version",))
@@ -117,7 +120,7 @@ def test_diagnose_image(client: TestClient) -> None:
         headers=headers,
     )
     assert response.status_code == 200
-    assert response.json()["model"]["version"] == "1.0.0+9e88a08f63e2"
+    assert response.json()["model"]["version"] == "1.0.0+e93b4ed2b4c2"
     assert response.json()["status"] in {"diagnosed", "healthy", "uncertain", "unsupported_crop", "unknown_disease"}
 
 

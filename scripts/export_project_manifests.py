@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
@@ -36,6 +37,14 @@ def write_csv(path: Path, rows: list[dict[str, str]], fields: list[str]) -> None
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Export canonical registry and optional project manifest views.")
+    parser.add_argument(
+        "--registry-only",
+        action="store_true",
+        help="Create the canonical registry and class-index files required for training, without optional manifest copies.",
+    )
+    args = parser.parse_args()
+
     mapping_doc = yaml.safe_load((ROOT / "label_mapping.yaml").read_text(encoding="utf-8"))
     mapping_rows = mapping_doc["mappings"]
     pv_rows = [row for row in mapping_rows if row["dataset_name"] == "PlantVillage Color"]
@@ -83,12 +92,13 @@ def main() -> None:
             "plant_id": slug(row["plant_species"]) if row.get("plant_species") else "",
             "disease_id": slug(row["disease_name"]) if row.get("disease_name") else "",
             "mapping_status": row["mapping_status"], "verification_note": row["mapping_reason"],
-            "verified_by": "project taxonomy review; source label semantics recorded in label_mapping.yaml",
+            "verified_by": row.get("verified_by", "not_recorded"),
         })
     write_csv(REGISTRY / "label_mapping.csv", source_to_canonical, ["dataset", "original_label", "canonical_class_id", "plant_id", "disease_id", "mapping_status", "verification_note", "verified_by"])
 
     model_classes = [row["model_label"] for row in classes]
     index_map = {label: index for index, label in enumerate(model_classes)}
+    (ROOT / "models").mkdir(parents=True, exist_ok=True)
     (ROOT / "models/class_to_idx.json").write_text(json.dumps(index_map, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (ROOT / "models/idx_to_class.json").write_text(json.dumps({str(i): label for i, label in enumerate(model_classes)}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     registry_meta = {
@@ -98,6 +108,14 @@ def main() -> None:
         "class_to_idx_sha256": hashlib.sha256((ROOT / "models/class_to_idx.json").read_bytes()).hexdigest(),
     }
     (REGISTRY / "registry_metadata.json").write_text(json.dumps(registry_meta, indent=2) + "\n", encoding="utf-8")
+
+    if args.registry_only:
+        print(json.dumps({
+            "registry_classes": len(classes),
+            "plant_species": len(plants),
+            "registry_only": True,
+        }, indent=2))
+        return
 
     audit_rows = read_csv(ROOT / "data/dataset_audit/dataset_manifest.csv")
     prepared_rows = read_csv(ROOT / "data/prepared/plantvillage/manifest.csv")
@@ -112,7 +130,10 @@ def main() -> None:
         group_id = row["group_id"]
         if dataset == "PlantVillage Color":
             prepared = prepared_by_path.get(path.as_posix().lower())
-            if prepared:
+            if row.get("exclude_reason") == "exact_duplicate_of_held_out_test_image":
+                project_split = "excluded"
+                source_split = "official_train"
+            elif prepared:
                 project_split = prepared["split"]
                 source_split = "official_test" if project_split == "test" else "official_train"
                 group_id = prepared["group_id"]
@@ -147,7 +168,7 @@ def main() -> None:
     final_train = [row for row in normalized if row["dataset"] == "PlantVillage Color" and row["project_split"] == "train"]
     final_validation = [row for row in normalized if row["dataset"] == "PlantVillage Color" and row["project_split"] == "validation"]
     final_internal = pv_test
-    final_external = pd_test
+    final_external = [row for row in pd_test if row["project_split"] == "test"]
 
     exports = {
         "plantvillage_train.csv": pv_train, "plantvillage_test.csv": pv_test,
@@ -170,24 +191,12 @@ def main() -> None:
         target = PROCESSED / directory
         target.mkdir(parents=True, exist_ok=True)
         shutil.copy2(MANIFESTS / manifest_name, target / "manifest.csv")
-        (target / "README.md").write_text(
-            f"# {directory}\n\nThis split is manifest-driven; source images remain in the audited raw dataset locations. Use `data/manifests/{manifest_name}` as the immutable index. Do not copy user uploads here.\n",
-            encoding="utf-8",
-        )
     locked = ROOT / "data/field_test_locked"
     (locked / "images").mkdir(parents=True, exist_ok=True)
     write_csv(locked / "labels.csv", [], ["image_path", "canonical_class_id", "plant_id", "disease_id", "verified_by", "verified_at"])
-    (locked / "README.md").write_text("# Locked field test\n\nNo independently ground-truthed field test images have been supplied. This directory is intentionally empty; do not report field-test metrics until images and expert-verified labels are added and the set is locked before evaluation.\n", encoding="utf-8")
 
-    raw_layout = {
-        "plantvillage/color": "Existing audited source is `data/plantvillage/raw/color`; no copy is made to avoid duplicating 54k files.",
-        "plantdoc/train": "Existing audited source is `data/plantdoc/train`; no copy is made.",
-        "plantdoc/test": "Existing audited source is `data/plantdoc/test`; no copy is made.",
-    }
-    for relative, description in raw_layout.items():
-        folder = ROOT / "data/raw" / relative
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "README.md").write_text(f"# Raw dataset path alias\n\n{description}\n", encoding="utf-8")
+    for relative in ("plantvillage/color", "plantdoc/train", "plantdoc/test"):
+        (ROOT / "data/raw" / relative).mkdir(parents=True, exist_ok=True)
 
     checksums = {}
     for path in sorted([*REGISTRY.glob("*.csv"), *MANIFESTS.glob("*.csv")]):

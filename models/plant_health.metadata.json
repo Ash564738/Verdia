@@ -1,9 +1,9 @@
 {
   "architecture": "efficientnet_b0",
-  "version": "1.0.0+9e88a08f63e2",
-  "checkpoint_sha256": "9e88a08f63e24b46ecd8d95c81aaa31edee3d22e1aef359285d5cac42014afce",
-  "manifest_sha256": "0a963f71b50023ad8d3c78e08b742cc975ea7a0439f7c414af973ba530f1371e",
-  "training_data_sha256": "c578f97d0869c407abefa962cea3470af773827f91eb50b226e841d90d615fc1",
+  "version": "1.0.0+f2d91fc9e338",
+  "checkpoint_sha256": "f2d91fc9e338947ecebcf0ba6233be263985590b9f14fe0f9cec5be43092ea80",
+  "manifest_sha256": "2a280d91d7fbf95ce5348907b2d85fb7caf61e8021f30add6339d318bd919edc",
+  "training_data_sha256": "2fbcc872d162d4e8638f1a2109b1c79b13a3dc1e693ea1d2fd1066862a68fba1",
   "classes": [
     "Apple___Apple_scab",
     "Apple___Black_rot",
@@ -140,17 +140,17 @@
     ]
   },
   "pretrained": true,
-  "best_validation_macro_f1": 0.995350113243642,
-  "best_selection_metric_value": 0.995350113243642,
+  "best_validation_macro_f1": 0.9689677767825229,
+  "best_selection_metric_value": 0.6404665953738446,
   "epoch": 7,
   "seed": 42,
-  "manifest": "C:\\Users\\lvm20\\\u0110\u1ed3 \u00c1n\\Verdia\\data\\prepared\\plantvillage\\manifest.csv",
+  "manifest": "E:\\Verdia\\data\\prepared\\domain_adaptation\\manifest.csv",
   "max_per_class": 0,
   "class_weighting": "sqrt_inverse",
-  "selection_metric": "validation_macro_f1",
+  "selection_metric": "validation_plantdoc_macro_f1",
   "freeze_epochs": 2,
   "scheduler": "ReduceLROnPlateau(mode=max, factor=0.5, patience=1, threshold=0.001)",
   "early_stopping_patience": 4,
-  "train_images": 38940,
-  "validation_images": 4338
+  "train_images": 41037,
+  "validation_images": 4572
 }

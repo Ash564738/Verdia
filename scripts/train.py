@@ -10,6 +10,7 @@ import random
 import time
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,6 +75,24 @@ def manifest_dataset(row: dict[str, str]) -> str:
     raise SystemExit(f"Unsupported training source in manifest: source={source!r}, dataset={dataset!r}")
 
 
+def capped_rows_by_class_and_source(
+    rows: list[dict[str, str]],
+    classes: list[str],
+    split: str,
+    max_per_class: int,
+) -> list[dict[str, str]]:
+    selected: list[dict[str, str]] = []
+    for label in classes:
+        rows_by_source: dict[str, list[dict[str, str]]] = defaultdict(list)
+        for row in rows:
+            if (row.get("canonical_label") or row["label"]) == label:
+                rows_by_source[manifest_dataset(row)].append(row)
+        for source, source_rows in sorted(rows_by_source.items()):
+            random.Random(f"42:{split}:{label}:{source}").shuffle(source_rows)
+            selected.extend(source_rows[:max_per_class])
+    return selected
+
+
 def train(manifest: Path, output: Path, epochs: int, batch_size: int, architecture: str, image_size: int, freeze_epochs: int, log_interval: int, log_file: Path, log_level: str, max_per_class: int, resume: bool, class_weighting: str, patience: int, selection_metric: str) -> None:
     configure_logging(log_file, log_level)
     logger = logging.getLogger("smart-plant-care.training")
@@ -111,19 +130,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         for row in rows
         if row["split"] == "validation" and manifest_dataset(row) == "PlantVillage"
     }
-    plantdoc_labels = {
-        row.get("canonical_label") or row["label"]
-        for row in rows
-        if manifest_dataset(row) == "PlantDoc"
-    }
     if not plantvillage_train_labels or not plantvillage_validation_labels:
         raise SystemExit("Training requires PlantVillage train and validation rows; PlantDoc cannot be the primary dataset")
-    overlapping_plantdoc = plantdoc_labels & plantvillage_train_labels
-    if overlapping_plantdoc:
-        raise SystemExit(
-            "PlantDoc train/validation rows may only add classes absent from PlantVillage; "
-            f"overlapping classes: {sorted(overlapping_plantdoc)}"
-        )
     class_by_index: dict[int, str] = {}
     for row in rows:
         label = row.get("canonical_label") or row.get("label")
@@ -155,12 +163,7 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         def __init__(self, split: str):
             self.rows = [row for row in rows if row["split"] == split]
             if max_per_class:
-                selected = []
-                for label in classes:
-                    class_rows = [row for row in self.rows if (row.get("canonical_label") or row["label"]) == label]
-                    random.Random(f"42:{split}:{label}").shuffle(class_rows)
-                    selected.extend(class_rows[:max_per_class])
-                self.rows = selected
+                self.rows = capped_rows_by_class_and_source(self.rows, classes, split, max_per_class)
             self.transform = transforms.Compose([
                 transforms.Resize((image_size, image_size)),
                 *([transforms.RandomHorizontalFlip(), transforms.RandomRotation(15), transforms.ColorJitter(0.15, 0.15, 0.12)] if split == "train" else []),
@@ -216,7 +219,7 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     else:
         start_epoch = 0
         best_f1 = -1.0
-        history: list[dict[str, float | int]] = []
+        history: list[dict[str, Any]] = []
         model = make_model(torch, models, nn, architecture, len(classes), pretrained=True)
     model = model.to(device)
     logger.info("training_started architecture=%s epochs=%s freeze_epochs=%s batch_size=%s image_size=%s device=%s cuda_available=%s torch=%s torchvision=%s cpu_threads=%s classes=%s train_images=%s validation_images=%s manifest=%s", architecture, epochs, freeze_epochs, batch_size, image_size, device, torch.cuda.is_available(), torch.__version__, __import__("torchvision").__version__, torch.get_num_threads(), len(classes), len(datasets["train"]), len(datasets["validation"]), manifest.resolve())
@@ -260,13 +263,17 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                 parameter.requires_grad = True
             optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-4)
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="max", factor=0.5, patience=1, threshold=0.001, min_lr=1e-6)
-        record: dict[str, float | int] = {"epoch": epoch + 1, "learning_rate": optimizer.param_groups[0]["lr"]}
+        record: dict[str, Any] = {"epoch": epoch + 1, "learning_rate": optimizer.param_groups[0]["lr"]}
         for split in ("train", "validation"):
             model.train(split == "train")
             loss_sum = correct = total = 0
             true_counts = [0] * len(classes)
             predicted_counts = [0] * len(classes)
             true_positive = [0] * len(classes)
+            confusion = [[0] * len(classes) for _ in classes]
+            confidence_bins = [[0, 0.0, 0] for _ in range(15)]
+            top3_correct = 0
+            brier_sum = 0.0
             source_predictions: dict[str, list[tuple[int, int]]] = defaultdict(list)
             for batch_index, (images, targets, sources) in enumerate(loaders[split], start=1):
                 images, targets = images.to(device), targets.to(device)
@@ -279,8 +286,19 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                         loss.backward()
                         optimizer.step()
                 predictions = logits.argmax(1)
+                probabilities = logits.softmax(dim=1)
+                top3 = probabilities.topk(min(3, len(classes)), dim=1).indices
+                top3_correct += int((top3 == targets.unsqueeze(1)).any(dim=1).sum())
+                one_hot = torch.nn.functional.one_hot(targets, num_classes=len(classes)).to(probabilities.dtype)
+                brier_sum += float((probabilities - one_hot).square().sum(dim=1).sum())
                 for source, target, prediction in zip(sources, targets.detach().cpu().tolist(), predictions.detach().cpu().tolist()):
                     source_predictions[source].append((target, prediction))
+                for target, prediction, score in zip(targets.detach().cpu().tolist(), predictions.detach().cpu().tolist(), probabilities.max(dim=1).values.detach().cpu().tolist()):
+                    confusion[target][prediction] += 1
+                    bucket = min(int(score * len(confidence_bins)), len(confidence_bins) - 1)
+                    confidence_bins[bucket][0] += 1
+                    confidence_bins[bucket][1] += score
+                    confidence_bins[bucket][2] += int(target == prediction)
                 loss_sum += float(loss.detach()) * targets.size(0)
                 correct += int((predictions == targets).sum())
                 total += targets.size(0)
@@ -299,12 +317,32 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             recalls = [tp / support if support else 0 for tp, support in zip(true_positive, true_counts)]
             precisions = [tp / predicted if predicted else 0 for tp, predicted in zip(true_positive, predicted_counts)]
             f1s = [2 * p * r / (p + r) if p + r else 0 for p, r in zip(precisions, recalls)]
+            per_class = {
+                classes[index]: {
+                    "precision": precisions[index],
+                    "recall": recalls[index],
+                    "f1": f1s[index],
+                    "support": true_counts[index],
+                }
+                for index in range(len(classes))
+            }
             record[f"{split}_loss"] = loss_sum / max(total, 1)
             record[f"{split}_accuracy"] = correct / max(total, 1)
             record[f"{split}_macro_precision"] = sum(precisions) / len(precisions)
             record[f"{split}_macro_recall"] = sum(recalls) / len(recalls)
             record[f"{split}_macro_f1"] = sum(f1s) / len(f1s)
+            record[f"{split}_weighted_precision"] = sum(p * support for p, support in zip(precisions, true_counts)) / max(total, 1)
+            record[f"{split}_weighted_recall"] = sum(r * support for r, support in zip(recalls, true_counts)) / max(total, 1)
             record[f"{split}_weighted_f1"] = sum(f1 * support for f1, support in zip(f1s, true_counts)) / max(total, 1)
+            record[f"{split}_top3_accuracy"] = top3_correct / max(total, 1)
+            record[f"{split}_brier_score"] = brier_sum / max(total, 1)
+            record[f"{split}_expected_calibration_error_15_bins"] = sum(
+                abs(correct_count / count - confidence_sum / count) * count
+                for count, confidence_sum, correct_count in confidence_bins
+                if count
+            ) / max(total, 1)
+            record[f"{split}_per_class"] = per_class
+            record[f"{split}_confusion_matrix"] = confusion
             for source, pairs in source_predictions.items():
                 present = [i for i, support in enumerate([sum(t == i for t, _ in pairs) for i in range(len(classes))]) if support]
                 source_f1 = []
@@ -359,9 +397,6 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                 canonical_classes = {label: canonical_by_label[label] for label in classes if label in canonical_by_label}
             except (OSError, KeyError, TypeError, ValueError):
                 canonical_classes = {}
-            output.with_suffix(".class_to_idx.json").write_text(json.dumps(class_to_index_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            output.with_suffix(".idx_to_class.json").write_text(json.dumps(index_to_class_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            output.with_suffix(".class_to_canonical.json").write_text(json.dumps(canonical_classes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             output.with_suffix(".metadata.json").write_text(json.dumps({
                 "architecture": architecture, "version": f"1.0.0+{checkpoint_digest[:12]}",
                 "checkpoint_sha256": checkpoint_digest,
@@ -415,7 +450,7 @@ if __name__ == "__main__":
         "--manifest",
         type=Path,
         required=True,
-        help="Prepared dataset manifest; train/validation rows only are used, and PlantDoc may add registered classes absent from PlantVillage",
+        help="Prepared dataset manifest; train/validation rows only are used, and reviewed PlantDoc images may augment registered classes",
     )
     parser.add_argument("--output", type=Path, default=Path("models/plant_health.pt"))
     parser.add_argument("--epochs", type=int, default=8)

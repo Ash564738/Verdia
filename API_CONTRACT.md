@@ -52,4 +52,4 @@ Uploaded originals are written only to the configured private Supabase Storage b
 
 ## Implementation notes
 
-The API is implemented using FastAPI and a small psycopg/SQLite-test wrapper. The current repository does not use SQLAlchemy or Alembic; PostgreSQL migrations are SQL files in `migrations/`. The current non-leaf/OOD signal is a conservative confidence baseline, not a validated general-purpose OOD guarantee. See `PROJECT_PLAN.md` for unverified acceptance items.
+The API is implemented using FastAPI and a small psycopg/SQLite-test wrapper. The current repository does not use SQLAlchemy or Alembic; PostgreSQL migrations are SQL files in `migrations/`. The current non-leaf/OOD signal is a conservative confidence baseline, not a validated general-purpose OOD guarantee.

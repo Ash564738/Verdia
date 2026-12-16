@@ -13,36 +13,7 @@ Bạn muốn xây dựng một hệ thống mà:
 4. Model phải có Train, Validation, Offline Test và báo cáo Evaluation rõ ràng.
 5. Khi deploy, người dùng đăng nhập và upload ảnh hoàn toàn mới, chưa từng xuất hiện trong dữ liệu huấn luyện, để kiểm tra khả năng nhận diện thực tế.
 6. Frontend, Backend, Database, AI Model và toàn bộ API phải thống nhất, không có chức năng chỉ là giao diện giả.
-Tôi sẽ thiết kế lại theo nguyên tắc này.
 
-Một điểm cần phân biệt: ảnh người dùng upload trên website là dữ liệu inference (dữ liệu suy luận thực tế). Nếu chưa có nhãn bệnh được chuyên gia xác nhận thì không thể dùng ảnh đó để tính Accuracy, Precision, Recall hay F1-score. Muốn đánh giá chất lượng trên ảnh người dùng, cần có một tập ảnh thực địa độc lập đã được gán nhãn chuẩn để đối chiếu.
-
-1. Chốt lại kiến trúc và cách hiểu của dự án
-Tên dự án: Smart Plant Care AI – Hệ thống nhận diện bệnh và phân tích tình trạng cây trồng bằng AI.
-
-Dự án có 4 thành phần lớn:
-Thành phần	Trách nhiệm
-Dataset Engineering	Thu thập, chuẩn hóa, ghép nhãn, chia dữ liệu
-ML Backend	Train, Validation, Test, Evaluation, lưu model
-Application Backend	FastAPI, Database, Authentication, AI Inference, xử lý nghiệp vụ
-Frontend	React, giao diện đăng nhập, upload ảnh, kết quả, quản lý cây và quản trị
-
-Luồng tổng thể:
-#chatgpt-mermaid-_r_27v_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-_r_27v_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_27v_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_27v_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-_r_27v_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-_r_27v_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-_r_27v_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-_r_27v_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-_r_27v_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-_r_27v_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-_r_27v_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_27v_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_27v_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-_r_27v_ p{margin:0;}#chatgpt-mermaid-_r_27v_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-_r_27v_ .label text,#chatgpt-mermaid-_r_27v_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ .node rect,#chatgpt-mermaid-_r_27v_ .node circle,#chatgpt-mermaid-_r_27v_ .node ellipse,#chatgpt-mermaid-_r_27v_ .node polygon,#chatgpt-mermaid-_r_27v_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-_r_27v_ .rough-node .label text,#chatgpt-mermaid-_r_27v_ .node .label text,#chatgpt-mermaid-_r_27v_ .image-shape .label,#chatgpt-mermaid-_r_27v_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-_r_27v_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-_r_27v_ .rough-node .label,#chatgpt-mermaid-_r_27v_ .node .label,#chatgpt-mermaid-_r_27v_ .image-shape .label,#chatgpt-mermaid-_r_27v_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-_r_27v_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-_r_27v_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_27v_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-_r_27v_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-_r_27v_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-_r_27v_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-_r_27v_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-_r_27v_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-_r_27v_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-_r_27v_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-_r_27v_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-_r_27v_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_27v_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-_r_27v_ .icon-shape,#chatgpt-mermaid-_r_27v_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-_r_27v_ .icon-shape p,#chatgpt-mermaid-_r_27v_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-_r_27v_ .icon-shape .label rect,#chatgpt-mermaid-_r_27v_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-_r_27v_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-_r_27v_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-_r_27v_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-_r_27v_ [data-look="neo"].node rect,#chatgpt-mermaid-_r_27v_ [data-look="neo"].cluster rect,#chatgpt-mermaid-_r_27v_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-_r_27v_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_27v_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-_r_27v_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-_r_27v_-gradient);stroke-width:1px;}#chatgpt-mermaid-_r_27v_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_27v_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-_r_27v_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-_r_27v_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_27v_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-_r_27v_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-_r_27v_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_27v_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-_r_27v_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_27v_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-_r_27v_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-_r_27v_ .node tspan[font-weight="normal"],#chatgpt-mermaid-_r_27v_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-_r_27v_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-_r_27v_ .node rect,#chatgpt-mermaid-_r_27v_ .node circle,#chatgpt-mermaid-_r_27v_ .node ellipse,#chatgpt-mermaid-_r_27v_ .node polygon,#chatgpt-mermaid-_r_27v_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-_r_27v_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-_r_27v_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-_r_27v_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-_r_27v_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_27v_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Application khi triển khaiApproved Model ArtifactReact FrontendFastAPI BackendAI Inference ServicePostgreSQLPrivate Image StoragePlantVillage DatasetPlantDoc DatasetDataset Audit & Label MappingUnified Dataset ManifestModel TrainingValidationOffline Evaluation
-
-
-
-
-
-Có 3 khái niệm phải tách biệt tuyệt đối:
-
-A. Training/Evaluation Data: Dataset được quản lý để huấn luyện và đánh giá mô hình.
-
-B. Web Inference Data: Ảnh mới mà người dùng đăng nhập website rồi upload để AI phân tích. Ảnh này không được tự động đưa vào quá trình train.
-
-C. Field Gold Test Data: Một tập ảnh thực tế chưa từng được sử dụng để train, có nhãn bệnh đã được người có chuyên môn xác nhận. Tập này dùng để đo hiệu quả mô hình trong môi trường thực tế.
-
-Như vậy, hệ thống có thể vừa train bằng PlantVillage và PlantDoc, vừa cho người dùng upload những ảnh hoàn toàn mới để kiểm tra, mà không làm lẫn dữ liệu giữa các quy trình.
 2. CHIẾN LƯỢC DATASET – QUY ĐỊNH BẮT BUỘC
 2.1. PlantVillage là dataset nền tảng
 Dataset chính
@@ -76,9 +47,7 @@ PlantDoc được phép sử dụng với ba mục đích:
 3. Tạo một tập kiểm thử riêng để đánh giá khả năng nhận diện ảnh có nền và điều kiện chụp tự nhiên.
 Một điểm quan trọng tôi đã kiểm tra: 13 loài cây được liệt kê trong PlantDoc gồm Apple, Bell Pepper, Blueberry, Cherry, Corn, Grape, Peach, Potato, Raspberry, Soybean, Squash, Strawberry và Tomato. Những loài này đều có trong danh mục 14 cây của PlantVillage. Vì vậy, với đúng hai dataset hiện tại, PlantDoc không thực sự bổ sung một loài cây mới mà chủ yếu bổ sung ảnh thực địa và một số nhãn cần kiểm tra tính tương đương. 
 
-GitHub+1
 
-Nếu sau này cần hỗ trợ Cassava, Rice hoặc cây khác chưa có trong hai bộ này thì phải bổ sung dataset khác.
 2.3. Quy tắc sử dụng PlantDoc
 AI phải thực hiện quy tắc sau:
 Trường hợp	Xử lý
@@ -91,7 +60,6 @@ PlantDoc Test	Giữ riêng, không đưa vào Train
 
 Ví dụ đáng lưu ý: Tomato two spotted spider mites leaf trong bản classification PlantDoc được kiểm kê có chỉ 2 ảnh train và không có ảnh test. Trong khi đó, PlantVillage đã có class Tomato Spider Mites. Không được coi đây là một class mới đủ dữ liệu để huấn luyện độc lập. 
 
-Datasets at Hugging Face+1
 
 2.4. Bắt buộc chuẩn hóa tên cây và bệnh
 AI không được lấy tên folder làm nhãn cuối cùng rồi train trực tiếp.
@@ -110,276 +78,129 @@ Grape___Black_rot	grape leaf black rot	grape__black_rot
 Corn_(maize)___Common_rust_	Corn rust leaf	corn__common_rust
 Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot	Corn Gray leaf spot	corn__gray_leaf_spot
 
-Đây là các cặp ứng viên để đưa vào bước xác minh. Không được tự động xác nhận chỉ bằng cách so sánh chuỗi tên.
-
-Một số trường hợp bắt buộc phải kiểm tra:
-- Apple rust leaf có thể tương ứng với Cedar Apple Rust.
-- Corn leaf blight chưa đủ cụ thể để kết luận là Northern Leaf Blight.
-- Bell_pepper leaf spot chưa đủ cơ sở để tự động gộp với Bacterial Spot.
-- Apple leaf, Tomato leaf, Grape leaf cần xác minh nhãn thực sự là Healthy trước khi đưa vào class khỏe mạnh.
 Hệ thống phải có bảng label_mapping.csv, ghi rõ nhãn nguồn, nhãn chuẩn, trạng thái xác minh và người duyệt.
 
-Quy tắc: Không bao giờ gộp hai bệnh khác nhau chỉ vì tên gần giống nhau.
-
 3. CẤU TRÚC FOLDER DATASET CHÍNH THỨC
-Đây là phần bạn cần yêu cầu AI coding agent tạo đúng ngay từ đầu.
 
-smart-plant-care/
-│
-├── data/
-│   │
-│   ├── raw/
-│   │   ├── plantvillage/
-│   │   │   └── color/
-│   │   │       ├── Apple___Apple_scab/
-│   │   │       ├── Apple___Black_rot/
-│   │   │       ├── Apple___Cedar_apple_rust/
-│   │   │       ├── Apple___healthy/
-│   │   │       ├── Tomato___Early_blight/
-│   │   │       └── ...
-│   │   │
-│   │   └── plantdoc/
-│   │       ├── train/
-│   │       │   ├── Apple Scab Leaf/
-│   │       │   ├── Corn rust leaf/
-│   │       │   ├── Tomato Early blight leaf/
-│   │       │   └── ...
-│   │       │
-│   │       └── test/
-│   │           ├── Apple Scab Leaf/
-│   │           ├── Corn rust leaf/
-│   │           ├── Tomato Early blight leaf/
-│   │           └── ...
-│   │
-│   ├── registry/
-│   │   ├── plant_registry.csv
-│   │   ├── disease_registry.csv
-│   │   ├── canonical_classes.csv
-│   │   └── label_mapping.csv
-│   │
-│   ├── manifests/
-│   │   ├── plantvillage_train.csv
-│   │   ├── plantvillage_test.csv
-│   │   ├── plantdoc_train.csv
-│   │   ├── plantdoc_test.csv
-│   │   ├── final_train.csv
-│   │   ├── final_validation.csv
-│   │   ├── final_test_internal.csv
-│   │   └── final_test_external.csv
-│   │
-│   ├── processed/
-│   │   └── experiment_v1/
-│   │       ├── train/
-│   │       │   ├── apple__apple_scab/
-│   │       │   ├── tomato__early_blight/
-│   │       │   └── ...
-│   │       │
-│   │       ├── validation/
-│   │       │   ├── apple__apple_scab/
-│   │       │   ├── tomato__early_blight/
-│   │       │   └── ...
-│   │       │
-│   │       ├── test_internal_plantvillage/
-│   │       │   ├── apple__apple_scab/
-│   │       │   └── ...
-│   │       │
-│   │       └── test_external_plantdoc/
-│   │           ├── apple__apple_scab/
-│   │           └── ...
-│   │
-│   ├── field_test_locked/
-│   │   ├── images/
-│   │   └── labels.csv
-│   │
-│   └── reports/
-│       ├── dataset_inventory.csv
-│       ├── class_distribution.csv
-│       ├── duplicate_audit.csv
-│       └── label_mapping_report.csv
-│
-├── ml/
-│   ├── configs/
-│   ├── src/
-│   │   ├── data/
-│   │   ├── models/
-│   │   ├── training/
-│   │   ├── validation/
-│   │   ├── evaluation/
-│   │   └── inference/
-│   ├── notebooks/
-│   ├── checkpoints/
-│   ├── experiments/
-│   └── reports/
-│
-├── backend/
-│   └── app/
-│       ├── api/
-│       ├── core/
-│       ├── models/
-│       ├── schemas/
-│       ├── database/
-│       ├── repositories/
-│       ├── services/
-│       ├── ml/
-│       └── storage/
-│
-├── frontend/
-│   └── src/
-│       ├── app/
-│       ├── components/
-│       ├── features/
-│       ├── services/
-│       ├── hooks/
-│       ├── types/
-│       └── lib/
-│
-├── storage/
-│   └── development_only/
-│       └── web_uploads/
-│
-├── artifacts/
-│   ├── approved_models/
-│   └── evaluation_reports/
-│
-├── docs/
-│   ├── DATASET_PROTOCOL.md
-│   ├── LABEL_MAPPING.md
-│   ├── TRAINING_PROTOCOL.md
-│   ├── EVALUATION_PROTOCOL.md
-│   ├── API_CONTRACT.md
-│   ├── DATABASE_SCHEMA.md
-│   └── ARCHITECTURE.md
-│
-├── docker-compose.yml
-├── README.md
-└── .gitignore
+3.1. Folder nào làm gì trong repository hiện tại
 
+| Folder/file | Tác dụng | Được dùng để train? |
+|---|---|---|
+| `data/plantvillage/raw/color/` | Ảnh nguồn PlantVillage màu | Có, thông qua manifest đã chia |
+| `data/plantdoc/train/` | Ảnh train gốc PlantDoc | Chỉ ảnh có mapping `exact`/`verified`, đủ nhóm độc lập và không trùng |
+| `data/plantdoc/test/` | Ảnh test gốc PlantDoc | Không; chỉ offline cross-domain evaluation |
+| `data/prepared/plantvillage/manifest.csv` | Manifest baseline PlantVillage với `train`, `validation`, `test` | Chỉ rows `train` |
+| `data/prepared/domain_adaptation/manifest.csv` | Manifest hiện tại gồm PlantVillage + PlantDoc đã map | Chỉ rows `train`; trainer tự bỏ `test` |
+| `data/dataset_audit/` | Audit ảnh lỗi, hash, trùng lặp, mapping, split | Không; đầu vào để tạo manifest |
+| `data/manifests/` | Các CSV xuất cho inventory, nhóm split và checksum | Không phải folder ảnh train |
+| `data/processed/experiment_v1/` | Bản sao CSV manifest để tiện tham khảo theo split | Không phải input mặc định của trainer |
+| `data/registry/` | Danh mục class/cây/bệnh và index chuẩn dùng chung | Không chứa ảnh |
+| `data/field_test_locked/` | Khung cho ảnh thực địa mới đã được chuyên gia gán nhãn | Không; giữ riêng để đánh giá cuối |
 
+`data/processed` hiện là các bản sao manifest, không phải các thư mục ảnh
+train/validation/test như mô tả cũ. Manifest là CSV chứa đường dẫn, nhãn,
+group và split; ảnh vẫn nằm ở các folder dataset nguồn. Khi sửa mapping,
+`label_mapping.yaml` là nguồn chuẩn; không sửa riêng JSON/CSV sinh ra.
 
-3.1. Giải thích chính xác folder nào dùng để làm gì
-Folder	Nhiệm vụ	Có được Train?
-data/raw/plantvillage/color	Ảnh gốc PlantVillage	Qua manifest sau khi chia
-data/raw/plantdoc/train	Ảnh nguồn PlantDoc train	Có thể
-data/raw/plantdoc/test	Ảnh PlantDoc test gốc	Không
-data/processed/.../train	Tập đầu vào cuối cùng của mô hình	Có
-data/processed/.../validation	Kiểm định trong quá trình huấn luyện	Không cập nhật trọng số
-data/processed/.../test_internal_plantvillage	Đánh giá nội bộ	Không
-data/processed/.../test_external_plantdoc	Đánh giá ảnh thực tế từ nguồn độc lập	Không
-data/field_test_locked	Bộ ảnh thực tế đã gán nhãn, giữ kín	Không
-storage/.../web_uploads	Ảnh người dùng upload qua website	Không tự động
-artifacts/approved_models	Model đã đánh giá và phê duyệt	Dùng để inference
+Web upload không nằm trong folder dataset: ảnh lưu ở private Supabase Storage,
+lịch sử ở PostgreSQL. Ảnh upload không tự động trở thành train hay accuracy
+test. Muốn tính accuracy trên ảnh thực địa phải có nhãn độc lập trong
+`data/field_test_locked/`.
 
-Hai folder quan trọng nhất:
+3.2. Mapping và model sau lần train gần nhất
 
-data/processed/experiment_v1/train/ là đầu vào thực tế cho chương trình huấn luyện.
+- PlantVillage Color có 38 canonical classes.
+- PlantDoc có 29 source labels: 28 nhãn thư mục đã được map `exact`/`verified`
+  sang canonical classes; root label `unclassified` vẫn `unmapped` vì không có
+  tên cây/bệnh đáng tin cậy. Không có PlantDoc mapping nào mang trạng thái
+  `ambiguous` hoặc `uncertain`. Các nhãn chỉ ghi tên cây đã được xác nhận là
+  healthy; các alias bệnh được xác nhận theo `LABEL_MAPPING.md`.
+- `label_mapping.yaml` là nguồn mapping chuẩn. JSON/CSV trong `ml/configs/` và
+  các thư mục audit/registry/manifests là output được sinh lại, không chỉnh tay.
+- Sau clean reset, các output bắt buộc đã được rebuild và model
+  `1.0.0+f2d91fc9e338` đã train thành công. Checkpoint chọn epoch 7 với
+  PlantDoc validation Macro-F1 `0.6405`; epoch 8 giảm còn `0.6064`.
+- Offline PlantVillage test: accuracy `0.9948`, macro-F1 `0.9926`.
+  PlantDoc test: accuracy `0.6800`, macro-F1 `0.6647` trên 225 ảnh, 27 lớp
+  represented, sau khi loại 11 ảnh duplicate chính xác. PlantDoc confidence
+  threshold `0.8517` vẫn từ PlantVillage validation, khiến 61.3% ảnh PlantDoc
+  test mapped bị trả về uncertain. Các test đã được xem trước đây, nên các số
+  này chỉ exploratory, không phải đánh giá blind mới.
+- Dữ liệu source vẫn nằm trong `data/plantvillage/raw/color/`,
+  `data/plantdoc/train/` và `data/plantdoc/test/`.
+- Backend và bộ test API cũng cần registry được sinh lại; hãy chạy xong các lệnh
+  rebuild trước khi khởi động backend hoặc chạy toàn bộ pytest.
+- PlantDoc test luôn tách khỏi train/validation. Ảnh test đã được xem trong
+  những lần chạy trước, nên điểm số tương lai trên tập này chỉ mang tính
+  exploratory, không phải đánh giá blind mới.
 
-storage/development_only/web_uploads/ là nơi lưu ảnh mới được upload qua web khi phát triển local. Khi deploy, thay bằng private cloud storage.
+3.3. Lệnh rebuild input bắt buộc và train model
 
-Không được dùng ảnh trong storage/web_uploads để tự động train. Không được ghi ảnh người dùng vào data/processed/train chỉ vì mô hình dự đoán không chính xác.
-3.2. Dữ liệu đi vào Train được tạo như thế nào?
-AI phải tạo final_train.csv sau khi đã:
-1. Kiểm kê PlantVillage.
-2. Kiểm kê PlantDoc.
-3. Chuẩn hóa nhãn.
-4. Xác minh mapping.
-5. Phát hiện ảnh trùng.
-6. Chia Train và Validation.
-7. Loại bỏ các nhãn không đáng tin cậy.
-Chiến lược thực nghiệm:
-Experiment	Train	Validation
-Model A – Baseline	PlantVillage Train	PlantVillage Validation
-Model B – Improved	PlantVillage Train + PlantDoc Train đã mapping	Validation từ hai nguồn
-Model C – Extended Classes	PV + PD + class mới đã xác minh và đủ dữ liệu	Validation độc lập theo từng nguồn
+Chạy PowerShell từ thư mục gốc repository sau khi cài dependencies vào
+`.venv`. Các lệnh bắt buộc audit source, tạo manifest và registry cần cho
+`train.py`, rồi kiểm tra leakage. Chế độ `--registry-only` không tạo các bản
+sao tùy chọn dưới `data/manifests/`, `data/processed/` và
+`data/field_test_locked/`:
 
-Phải huấn luyện Model A trước để có baseline. Sau đó mới đánh giá Model B có thực sự cải thiện không.
+```powershell
+$python = ".\.venv\Scripts\python.exe"
+& $python scripts\audit_datasets.py
+& $python scripts\audit_perceptual_hashes.py
+& $python scripts\prepare_training_data.py
+& $python scripts\build_dataset_manifest.py
+& $python scripts\export_project_manifests.py --registry-only
+& $python scripts\prepare_domain_adaptation_data.py
+& $python scripts\validate_training_manifest.py --manifest data\prepared\domain_adaptation\manifest.csv
+```
 
-Model B là lựa chọn để cân nhắc triển khai production, không mặc định nó tốt hơn chỉ vì có thêm dữ liệu.
+Chỉ khi sửa `label_mapping.yaml`, chạy thêm
+`& $python scripts\build_dataset_artifacts.py` để xác nhận coverage folder và
+làm mới JSON/report mapping được sinh ra. Đây không phải input trực tiếp của
+training; canonical registry được tạo bởi exporter phía trên.
 
-4. TRAIN – VALIDATION – TEST – WEB UPLOAD PHẢI ĐƯỢC TÁCH RIÊNG
-Đây là logic mà AI phải triển khai, không được nhầm lẫn.
-4.1. Quy trình huấn luyện và đánh giá mô hình
-#chatgpt-mermaid-_r_292_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-_r_292_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_292_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_292_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-_r_292_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-_r_292_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-_r_292_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-_r_292_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-_r_292_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-_r_292_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-_r_292_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_292_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_292_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-_r_292_ p{margin:0;}#chatgpt-mermaid-_r_292_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-_r_292_ .label text,#chatgpt-mermaid-_r_292_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ .node rect,#chatgpt-mermaid-_r_292_ .node circle,#chatgpt-mermaid-_r_292_ .node ellipse,#chatgpt-mermaid-_r_292_ .node polygon,#chatgpt-mermaid-_r_292_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-_r_292_ .rough-node .label text,#chatgpt-mermaid-_r_292_ .node .label text,#chatgpt-mermaid-_r_292_ .image-shape .label,#chatgpt-mermaid-_r_292_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-_r_292_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-_r_292_ .rough-node .label,#chatgpt-mermaid-_r_292_ .node .label,#chatgpt-mermaid-_r_292_ .image-shape .label,#chatgpt-mermaid-_r_292_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-_r_292_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-_r_292_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_292_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-_r_292_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-_r_292_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-_r_292_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-_r_292_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-_r_292_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-_r_292_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-_r_292_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-_r_292_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-_r_292_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-_r_292_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-_r_292_ .icon-shape,#chatgpt-mermaid-_r_292_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-_r_292_ .icon-shape p,#chatgpt-mermaid-_r_292_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-_r_292_ .icon-shape .label rect,#chatgpt-mermaid-_r_292_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-_r_292_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-_r_292_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-_r_292_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-_r_292_ [data-look="neo"].node rect,#chatgpt-mermaid-_r_292_ [data-look="neo"].cluster rect,#chatgpt-mermaid-_r_292_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-_r_292_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_292_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-_r_292_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-_r_292_-gradient);stroke-width:1px;}#chatgpt-mermaid-_r_292_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_292_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-_r_292_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-_r_292_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_292_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-_r_292_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-_r_292_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_292_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-_r_292_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_292_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-_r_292_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-_r_292_ .node tspan[font-weight="normal"],#chatgpt-mermaid-_r_292_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-_r_292_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-_r_292_ .node rect,#chatgpt-mermaid-_r_292_ .node circle,#chatgpt-mermaid-_r_292_ .node ellipse,#chatgpt-mermaid-_r_292_ .node polygon,#chatgpt-mermaid-_r_292_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-_r_292_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-_r_292_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-_r_292_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-_r_292_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-_r_292_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}PlantVillage ColorPlantDoc TrainCanonical Label MappingDuplicate & Quality AuditExperiment A: PV onlyExperiment B: PV + approvedPDTrainValidation - PVValidation - PD, nếu cóModel SelectionFreeze model, threshold andclass registryInternal Test - PVExternal Test - PDField Gold TestEvaluation ReportApprove model
+Chỉ tiếp tục nếu validation báo `PASS`, không có path/group overlap và
+`official_test_used_for_training_or_validation: false`. Sau đó train và đánh
+giá:
 
+```powershell
+& $python scripts\train.py `
+  --manifest data\prepared\domain_adaptation\manifest.csv `
+  --output models\plant_health.pt `
+  --epochs 8 --freeze-epochs 2 --batch-size 32 --image-size 224 `
+  --architecture efficientnet_b0 --class-weighting sqrt_inverse `
+  --selection-metric validation_plantdoc_macro_f1
+& $python scripts\evaluate.py --manifest data\prepared\plantvillage\manifest.csv --split test --checkpoint models\plant_health.pt
+& $python scripts\evaluate_plantdoc.py --checkpoint models\plant_health.pt
+```
 
+Không thêm `--max-per-class` vào lệnh train chính thức; đó chỉ là tùy chọn
+smoke test. Không dùng PlantVillage test hoặc PlantDoc test để chọn checkpoint
+hay chỉnh threshold. Registry-only exporter tạo `data/registry/` và `models/`
+với class-index JSON cần thiết. Full exporter mặc định có thể tạo thêm các bản
+sao manifest và template field-test, nhưng không cần cho training. Model mới
+chỉ sẵn sàng cho API sau khi train thành công.
 
+4. TRAIN – VALIDATION – OFFLINE TEST – WEB UPLOAD
 
+Đây là bốn luồng khác nhau, không được nhập làm một:
 
-Train
-Model lấy ảnh trong final_train.csv.
+1. **Train/validation:** `scripts/train.py` nhận
+   `data/prepared/domain_adaptation/manifest.csv`; train cập nhật trọng số,
+   validation chọn checkpoint và hiệu chỉnh ngưỡng. PlantDoc chỉ dùng các ảnh
+   train đã map; validation tách group và vẫn ghi rõ nguồn.
+2. **PlantVillage offline test:** 10.709 official held-out images, chỉ dùng
+   `scripts/evaluate.py`; không được train hay chọn checkpoint bằng kết quả.
+3. **PlantDoc offline test:** PlantDoc `test/`, chỉ dùng
+   `scripts/evaluate_plantdoc.py`; mapping không chắc chắn được thống kê unknown,
+   không chấm closed-set. Các test này đã được xem nên kết quả hiện tại chỉ là
+   exploratory, không còn blind.
+4. **Web upload inference:** người dùng đăng nhập, upload ảnh mới, API gọi model
+   và lưu ảnh riêng tư. Đây là thử nghiệm chức năng/inference, không phải phép
+   đo accuracy nếu chưa có nhãn thật.
 
-Ví dụ:
-final_train.csv
-
-image_path,label_id,dataset
-plantvillage/color/Tomato___Early_blight/001.jpg,tomato__early_blight,plantvillage
-plantvillage/color/Tomato___Early_blight/002.jpg,tomato__early_blight,plantvillage
-plantdoc/train/Tomato Early blight leaf/001.jpg,tomato__early_blight,plantdoc
-
-
-Model học các đặc trưng hình ảnh từ cả hai nguồn đã được xác minh.
-Validation
-Validation phải được tách riêng từ nguồn dữ liệu huấn luyện, theo nhóm ảnh gốc và tránh trùng lặp.
-
-Nếu sử dụng cả PlantVillage và PlantDoc trong Train thì nên tạo:
-- validation_plantvillage.csv
-- validation_plantdoc.csv
-Đánh giá riêng trên hai nguồn để biết model có đang overfit vào một loại bối cảnh ảnh hay không.
-
-Validation dùng để:
-- Chọn checkpoint.
-- Chọn hyperparameters.
-- Chọn model tốt nhất.
-- Calibration confidence.
-- Chọn ngưỡng nhận diện và từ chối.
-Không sử dụng ảnh validation để cập nhật trọng số trực tiếp.
-Offline Test
-Có hai tập chính:
-Tập	Mục đích
-PlantVillage official test	Đánh giá hiệu năng trên cùng domain
-PlantDoc official test	Đánh giá khả năng tổng quát hóa sang nguồn ảnh khác
-
-Nếu PlantDoc được đưa vào Train thì chỉ lấy PlantDoc/train, không lấy PlantDoc/test.
-
-PlantVillage official test cũng phải luôn được giữ riêng.
-Web Upload Test
-Đây chính là phần bạn đang nhấn mạnh.
-
-Người dùng đăng nhập vào website, upload ảnh mới từ điện thoại hoặc laptop.
-
-Ví dụ:
-User A
-   |
-   v
-Đăng nhập Smart Plant Care AI
-   |
-   v
-Mở AI Disease Detection
-   |
-   v
-Upload ảnh lá cây chụp bằng điện thoại
-   |
-   v
-POST /api/v1/diagnoses
-   |
-   v
-Backend gọi model đã được phê duyệt
-   |
-   v
-AI trả kết quả
-   |
-   v
-Frontend hiển thị kết quả
-
-
-Ảnh này không cần có trong PlantVillage hay PlantDoc.
-
-Nó không cần nằm trong folder Train, Validation hoặc Offline Test.
-
-Backend chỉ lưu ảnh trong private storage, ghi lịch sử vào Database và thực hiện inference.
-
-Đây là kiểm thử mô hình qua ứng dụng thực tế (web inference testing), không phải cách tạo ra một tập test có nhãn để tính Accuracy.
-
-Để kiểm tra Accuracy trên ảnh thực địa, cần đưa ảnh vào field_test_locked, gán nhãn chuẩn độc lập rồi so sánh dự đoán của model với nhãn thật.
+Để có đánh giá thực địa độc lập, cần bổ sung ảnh mới và nhãn chuyên gia vào
+`data/field_test_locked/`, không dùng để train hoặc tune. Không tự động đưa ảnh
+người dùng vào dataset.
 
 5. DATA MAPPING – ĐẢM BẢO MODEL KHÔNG NHẦM CÂY VÀ BỆNH
 Đây là một yêu cầu bắt buộc của toàn bộ hệ thống.
@@ -436,8 +257,6 @@ Không cho ambiguous, unmapped hoặc insufficient_data tự động tham gia su
 5.2. Model không được hardcode 38 hoặc 39 class
 PlantVillage có 38 class trong cấu hình chuẩn. Repository manthan89-py mô tả model 39 categories, vì vậy phải kiểm tra class mapping trước khi tái sử dụng. 
 
-GitHub+1
-
 Model cần đọc class mapping từ metadata của checkpoint.
 
 Ví dụ:
@@ -458,58 +277,6 @@ Ví dụ:
 Số lớp trong ví dụ là của mô hình baseline PlantVillage. Mô hình mở rộng phải sử dụng danh sách class thực tế của lần train tương ứng.
 
 Điều kiện nghiệm thu: Số output của model phải bằng chính xác số class trong registry; class index phải ánh xạ chính xác sang cùng một class_id mà Backend và Frontend sử dụng.
-
-6. BACKEND – NHỮNG CHỨC NĂNG BẮT BUỘC
-Backend cần chia thành hai phần riêng biệt.
-6.1. ML Backend – Dataset, Train, Validation, Evaluation
-Đây là module nghiên cứu và huấn luyện mô hình, không chạy training trong API request của người dùng.
-ml/
-├── data/
-├── configs/
-├── src/
-│   ├── dataset/
-│   │   ├── download.py
-│   │   ├── inventory.py
-│   │   ├── validate_images.py
-│   │   ├── deduplicate.py
-│   │   ├── label_mapping.py
-│   │   ├── split_dataset.py
-│   │   └── dataloader.py
-│   │
-│   ├── models/
-│   │   ├── cnn.py
-│   │   ├── resnet.py
-│   │   └── efficientnet.py
-│   │
-│   ├── training/
-│   │   ├── trainer.py
-│   │   ├── loss.py
-│   │   ├── optimizer.py
-│   │   ├── scheduler.py
-│   │   └── checkpoint.py
-│   │
-│   ├── validation/
-│   │   ├── validate.py
-│   │   └── model_selection.py
-│   │
-│   ├── evaluation/
-│   │   ├── metrics.py
-│   │   ├── confusion_matrix.py
-│   │   ├── classification_report.py
-│   │   ├── calibration.py
-│   │   ├── cross_domain.py
-│   │   ├── ood_evaluation.py
-│   │   └── compare_models.py
-│   │
-│   └── inference/
-│       ├── predictor.py
-│       ├── preprocessing.py
-│       └── gradcam.py
-│
-├── experiments/
-├── checkpoints/
-└── reports/
-
 
 Các chức năng bắt buộc:
 
@@ -548,53 +315,6 @@ Evaluation
 - OOD evaluation.
 - Model comparison.
 Không được điền sẵn các kết quả AI vào report. Tất cả số liệu phải sinh ra từ quá trình chạy thực nghiệm.
-6.2. Application Backend – FastAPI
-backend/app/
-├── api/
-│   └── v1/
-│       ├── auth.py
-│       ├── users.py
-│       ├── plants.py
-│       ├── diagnoses.py
-│       ├── diseases.py
-│       ├── analytics.py
-│       ├── care_logs.py
-│       ├── reminders.py
-│       └── admin.py
-│
-├── core/
-│   ├── config.py
-│   ├── security.py
-│   ├── permissions.py
-│   └── dependencies.py
-│
-├── database/
-│   ├── connection.py
-│   └── base.py
-│
-├── models/
-├── schemas/
-├── repositories/
-│
-├── services/
-│   ├── auth_service.py
-│   ├── plant_service.py
-│   ├── diagnosis_service.py
-│   ├── disease_service.py
-│   ├── analytics_service.py
-│   └── storage_service.py
-│
-├── ml/
-│   ├── model_loader.py
-│   ├── model_registry.py
-│   ├── predictor.py
-│   ├── image_validator.py
-│   ├── ood_detector.py
-│   ├── calibrator.py
-│   └── gradcam.py
-│
-└── main.py
-
 
 Các chức năng bắt buộc
 Module	Chức năng
@@ -614,57 +334,10 @@ Analytics	Thống kê và theo dõi
 Storage	Lưu ảnh riêng tư
 Admin	Quản lý model và dữ liệu
 
-
 7. FRONTEND – PHẢI KHỚP 100% VỚI BACKEND
 Frontend không được tự đặt danh sách class, trạng thái kết quả hay dữ liệu bệnh.
 
 Các danh mục phải lấy từ Backend dựa trên model đang được triển khai.
-7.1. Cấu trúc Frontend
-frontend/src/
-│
-├── app/
-│   ├── App.tsx
-│   ├── router.tsx
-│   └── providers.tsx
-│
-├── components/
-│   ├── ui/
-│   ├── layout/
-│   ├── upload/
-│   ├── charts/
-│   └── common/
-│
-├── features/
-│   ├── auth/
-│   ├── dashboard/
-│   ├── ai-detection/
-│   ├── diagnosis-result/
-│   ├── plants/
-│   ├── history/
-│   ├── analytics/
-│   ├── diseases/
-│   ├── care/
-│   └── admin/
-│
-├── services/
-│   ├── api-client.ts
-│   ├── auth.service.ts
-│   ├── diagnosis.service.ts
-│   ├── plant.service.ts
-│   ├── disease.service.ts
-│   └── analytics.service.ts
-│
-├── types/
-│   ├── api.generated.ts
-│   ├── diagnosis.ts
-│   ├── plant.ts
-│   └── user.ts
-│
-├── hooks/
-├── lib/
-├── utils/
-└── main.tsx
-
 
 7.2. Những trang phải có
 Trang	Chức năng
@@ -1012,13 +685,11 @@ Copy prompt này làm chỉ dẫn gốc cho toàn bộ dự án Smart Plant Care
 Ba repository bạn gửi không được phép quyết định class taxonomy của hệ thống.
 - pkparthk: tham khảo kiến trúc React + FastAPI và cách xây dựng ứng dụng upload ảnh. README liệt kê thêm Mango, Citrus, Rice nên cần kiểm tra nguồn dữ liệu của các class mở rộng. 
   
-  GitHub
 - manthan89-py: tham khảo PyTorch CNN, nhưng README ghi 39 categories trong khi PlantVillage chuẩn có 38 class. Phải audit mapping nếu sử dụng lại code hoặc weights. 
   
   GitHub+1
 - zawrabh: tham khảo Streamlit và TensorFlow/Keras inference; không nên dùng nó làm kiến trúc Frontend chính khi hệ thống đã chọn React + FastAPI. 
   
-  GitHub+1
 
 14. THỨ TỰ TRIỂN KHAI CUỐI CÙNG
 Tôi chốt thứ tự làm việc như sau:

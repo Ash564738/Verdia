@@ -9,26 +9,23 @@ from pathlib import Path
 
 def plantdoc_training_class(
     row: dict[str, str],
-    plantvillage_classes: set[str],
     registry_indices: dict[str, int],
 ) -> tuple[str | None, str | None]:
     if row["mapping_status"] not in {"exact", "verified"} or not row["canonical_label"]:
         return None, "unreviewed_or_unmapped"
     label = row["canonical_label"]
-    if label in plantvillage_classes:
-        return None, "already_covered_by_plantvillage"
     if label not in registry_indices:
         raise SystemExit(
-            f"PlantDoc-only class {label!r} is not in data/registry/canonical_classes.csv; "
+            f"PlantDoc class {label!r} is not in data/registry/canonical_classes.csv; "
             "review its plant and disease mapping before training"
         )
     try:
         class_index = int(row["class_index"])
     except (KeyError, TypeError, ValueError) as exc:
-        raise SystemExit(f"PlantDoc-only class {label!r} has no canonical class_index") from exc
+        raise SystemExit(f"PlantDoc class {label!r} has no canonical class_index") from exc
     if class_index != registry_indices[label]:
         raise SystemExit(
-            f"PlantDoc-only class {label!r} has class_index {class_index}; "
+            f"PlantDoc class {label!r} has class_index {class_index}; "
             f"the canonical registry assigns {registry_indices[label]}"
         )
     return label, None
@@ -48,11 +45,11 @@ def main() -> None:
     with args.plantvillage_manifest.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             output_rows.append({**row, "dataset": "PlantVillage Color"})
-    plantvillage_classes = {
-        row.get("canonical_label") or row["label"]
-        for row in output_rows
-        if row["split"] in {"train", "validation"}
-    }
+        plantvillage_classes = {
+            row.get("canonical_label") or row["label"]
+            for row in output_rows
+            if row["split"] in {"train", "validation"}
+        }
     registry_path = Path(__file__).parents[1] / "data" / "registry" / "canonical_classes.csv"
     with registry_path.open(encoding="utf-8-sig", newline="") as stream:
         registry_indices = {
@@ -72,7 +69,7 @@ def main() -> None:
             if row["split"] == "test":
                 doc_test.append(row)
             elif row["split"] == "train":
-                label, excluded_reason = plantdoc_training_class(row, plantvillage_classes, registry_indices)
+                label, excluded_reason = plantdoc_training_class(row, registry_indices)
                 if excluded_reason:
                     excluded[excluded_reason] += 1
                 elif label:
@@ -85,10 +82,8 @@ def main() -> None:
         for row in class_rows:
             groups[row["group_id"]].append(row)
         if len(groups) < 2:
-            raise SystemExit(
-                f"PlantDoc-only class {label!r} needs at least two independent image groups "
-                "to produce separate training and validation samples"
-            )
+            excluded["insufficient_independent_groups"] += len(class_rows)
+            continue
         ranked_groups = sorted(groups, key=lambda group: hashlib.sha256(f"42:PlantDoc:{label}:{group}".encode()).hexdigest())
         validation_group_count = round(len(ranked_groups) * args.validation_fraction)
         validation_group_count = min(max(1, validation_group_count), len(ranked_groups) - 1)

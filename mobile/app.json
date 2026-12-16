@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Smart Plant Care AI",
+    "slug": "smart-plant-care-ai",
+    "scheme": "smartplantcare",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.verdia.smartplantcare",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.verdia.smartplantcare",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép Smart Plant Care chọn ảnh lá cây để phân tích.",
+          "cameraPermission": "Cho phép Smart Plant Care chụp ảnh lá cây để phân tích.",
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/withLocalApiNetwork",
+      "expo-secure-store"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

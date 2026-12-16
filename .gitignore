@@ -10,14 +10,5 @@ frontend/dist/
 .env.*
 !.env.example
 !data/
-data/*
-!data/registry/
-data/registry/*
-!data/registry/*.csv
-!data/registry/*.json
-!data/manifests/
-!data/manifests/*.csv
-!data/manifests/SHA256SUMS.json
-!data/reports/
-data/reports/*
-!data/reports/*.md
+data/plantdoc
+data/plantvillage

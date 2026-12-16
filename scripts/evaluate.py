@@ -4,8 +4,14 @@ import argparse
 import csv
 import hashlib
 import json
+import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+if __package__:
+    from .evaluation_metrics import classification_metrics
+else:
+    from evaluation_metrics import classification_metrics
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,38 +77,17 @@ def main() -> None:
                 return transform(image.convert("RGB")), class_to_index[row["label"]]
 
     model = torch.jit.load(str(args.checkpoint), map_location="cpu").eval()
-    confusion = [[0 for _ in classes] for _ in classes]
-    confidence_bins = [[0, 0.0, 0] for _ in range(15)]  # count, confidence sum, correct count
-    top3_correct = total = 0
+    y_true: list[int] = []
+    probability_rows: list[list[float]] = []
+    inference_seconds = 0.0
     with torch.inference_mode():
         for images, labels in DataLoader(ManifestDataset(), batch_size=args.batch_size, num_workers=0):
+            started = time.perf_counter()
             probabilities = model(images).softmax(dim=1)
-            confidence, predictions = probabilities.max(dim=1)
-            top3 = probabilities.topk(min(3, len(classes)), dim=1).indices
-            top3_correct += int((top3 == labels.unsqueeze(1)).any(dim=1).sum())
-            total += labels.numel()
-            for actual, predicted, score in zip(labels.tolist(), predictions.tolist(), confidence.tolist()):
-                confusion[actual][predicted] += 1
-                bucket = min(int(score * len(confidence_bins)), len(confidence_bins) - 1)
-                confidence_bins[bucket][0] += 1
-                confidence_bins[bucket][1] += score
-                confidence_bins[bucket][2] += int(actual == predicted)
-
-    per_class = {}
-    precisions, recalls, f1s, weighted_f1s = [], [], [], []
-    correct_total = 0
-    for index, name in enumerate(classes):
-        tp = confusion[index][index]
-        support = sum(confusion[index])
-        predicted = sum(confusion[actual][index] for actual in range(len(classes)))
-        fp, fn = predicted - tp, support - tp
-        precision = tp / predicted if predicted else 0.0
-        recall = tp / support if support else 0.0
-        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-        per_class[name] = {"precision": precision, "recall": recall, "f1": f1, "support": support}
-        precisions.append(precision); recalls.append(recall); f1s.append(f1); weighted_f1s.append(f1 * support)
-        correct_total += tp
-    ece = sum(abs(bin_correct / count - confidence_sum / count) * count for count, confidence_sum, bin_correct in confidence_bins if count) / max(total, 1)
+            inference_seconds += time.perf_counter() - started
+            y_true.extend(labels.tolist())
+            probability_rows.extend(probabilities.tolist())
+    metrics = classification_metrics(y_true, probability_rows, classes)
     active_checkpoint = args.checkpoint.with_suffix(".pth")
     if not active_checkpoint.is_file():
         active_checkpoint = args.checkpoint
@@ -115,19 +100,14 @@ def main() -> None:
         "dataset": "PlantVillage official test" if args.split == "test" else "PlantVillage validation",
         "split": args.split,
         "source_datasets": source_names,
-        "samples": total,
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
         "manifest_sha256": hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
         "checkpoint_sha256": checkpoint_sha256,
-        "accuracy": correct_total / max(total, 1),
-        "top3_accuracy": top3_correct / max(total, 1),
-        "macro_precision": sum(precisions) / len(precisions),
-        "macro_recall": sum(recalls) / len(recalls),
-        "macro_f1": sum(f1s) / len(f1s),
-        "weighted_f1": sum(weighted_f1s) / max(total, 1),
-        "expected_calibration_error_15_bins": ece,
-        "confusion_matrix": {"labels": classes, "matrix": confusion},
-        "per_class": per_class,
+        "model_size_bytes": args.checkpoint.stat().st_size,
+        "state_dict_size_bytes": active_checkpoint.stat().st_size,
+        "total_inference_seconds": inference_seconds,
+        "inference_latency_ms_per_image": inference_seconds * 1000 / len(y_true),
+        **metrics,
     }
     default_name = ".evaluation.json" if args.split == "test" else ".validation-evaluation.json"
     output = args.output or args.checkpoint.with_suffix(default_name)

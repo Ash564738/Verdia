@@ -1,0 +1,325 @@
+{
+  "audited_at_utc": "2026-12-16T12:49:04.825365+00:00",
+  "source_roots": {
+    "plantdoc": "E:\\Verdia\\data\\plantdoc",
+    "plantvillage_color": "E:\\Verdia\\data\\plantvillage\\raw\\color"
+  },
+  "plantdoc": {
+    "root": "E:\\Verdia\\data\\plantdoc",
+    "valid_images": 2583,
+    "invalid_images": [],
+    "class_counts": {
+      "Apple Scab Leaf": 93,
+      "Apple leaf": 92,
+      "Apple rust leaf": 89,
+      "Bell_pepper leaf": 61,
+      "Bell_pepper leaf spot": 71,
+      "Blueberry leaf": 118,
+      "Cherry leaf": 58,
+      "Corn Gray leaf spot": 68,
+      "Corn leaf blight": 192,
+      "Corn rust leaf": 116,
+      "Peach leaf": 112,
+      "Potato leaf early blight": 117,
+      "Potato leaf late blight": 105,
+      "Raspberry leaf": 119,
+      "Soyabean leaf": 65,
+      "Squash Powdery mildew leaf": 130,
+      "Strawberry leaf": 96,
+      "Tomato Early blight leaf": 88,
+      "Tomato Septoria leaf spot": 151,
+      "Tomato leaf": 63,
+      "Tomato leaf bacterial spot": 110,
+      "Tomato leaf late blight": 111,
+      "Tomato leaf mosaic virus": 54,
+      "Tomato leaf yellow virus": 76,
+      "Tomato mold leaf": 91,
+      "Tomato two spotted spider mites leaf": 2,
+      "grape leaf": 70,
+      "grape leaf black rot": 64,
+      "unclassified": 1
+    },
+    "class_count": 29,
+    "mode_counts": {
+      "RGBA": 6,
+      "RGB": 2571,
+      "L": 1,
+      "CMYK": 5
+    },
+    "common_dimensions": {
+      "1600x1200": 64,
+      "800x600": 58,
+      "1024x768": 56,
+      "640x480": 30,
+      "3264x2448": 25,
+      "1200x1600": 25,
+      "900x675": 22,
+      "500x375": 19,
+      "400x300": 19,
+      "1200x900": 19,
+      "2448x3264": 17,
+      "450x470": 14,
+      "2048x1536": 14,
+      "750x350": 14,
+      "600x800": 13,
+      "4000x3000": 13,
+      "1300x957": 12,
+      "638x479": 12,
+      "1300x956": 12,
+      "600x450": 12
+    },
+    "duplicates": [
+      [
+        "test/Blueberry leaf/blueberry-leaves-normal-above-and-iron-deficient-below-bgahf8.jpg",
+        "train/Blueberry leaf/blueberry-leaves-normal-above-and-iron-deficient-below-bgahf8.jpg"
+      ],
+      [
+        "test/Corn Gray leaf spot/IMG_42231.jpg",
+        "train/Corn leaf blight/IMG_42231.jpg"
+      ],
+      [
+        "test/Corn leaf blight/2015070295153021.jpg",
+        "train/Corn Gray leaf spot/2015070295153021.jpg"
+      ],
+      [
+        "test/Corn leaf blight/corn-gray-leaf-spot-f4.jpg",
+        "train/Corn Gray leaf spot/corn-gray-leaf-spot-f4.jpg"
+      ],
+      [
+        "test/Potato leaf early blight/backus-056-potato-blight.jpg",
+        "train/Potato leaf late blight/backus-056-potato-blight.jpg"
+      ],
+      [
+        "test/Potato leaf late blight/1421_0.jpeg_itok_FMtmgePj__recovered_8612879276.jpg",
+        "train/Potato leaf early blight/1421_0.jpeg_itok_FMtmgePj__recovered_12d49bd1e6.jpg"
+      ],
+      [
+        "test/Potato leaf late blight/5816740026_d42ef24413_Phytophthora-Infestans.jpg",
+        "train/Potato leaf early blight/5816740026_d42ef24413_Phytophthora-Infestans.jpg"
+      ],
+      [
+        "test/Potato leaf late blight/irish-blight-symptoms-on-potato-leaves-atmf8b.jpg",
+        "train/Potato leaf early blight/irish-blight-symptoms-on-potato-leaves-atmf8b.jpg"
+      ],
+      [
+        "test/Tomato leaf bacterial spot/tomato_V8.jpg",
+        "train/Tomato Septoria leaf spot/tomato_V8.jpg"
+      ],
+      [
+        "test/Tomato leaf yellow virus/tylcv-seminar-1-638.jpg",
+        "train/Tomato leaf yellow virus/tylcv-seminar-1-638.jpg"
+      ],
+      [
+        "test/Tomato Septoria leaf spot/early-blight-septoria-ls-fig-3.jpg",
+        "train/Tomato Septoria leaf spot/early-blight-septoria-ls-fig-3.jpg"
+      ],
+      [
+        "train/Apple leaf/apple-tree-branch-blossom-plant-fruit-berry-leaf-flower-food-green-produce-evergreen-flora-sad-shrub-apples-branch-with-__recovered_3b4ae0fe6d.jpg",
+        "train/Apple leaf/apple-tree-branch-blossom-plant-fruit-berry-leaf-flower-food-green-produce-evergreen-flora-sad-shrub-apples-branch-with-apples-flowering-plant-rose-family-acerola-malpighia-woody-plant-land-plant-928225.jpg"
+      ],
+      [
+        "train/Blueberry leaf/plant-fruit-berry-leaf-flower-food-herb-produce-blueberry-botany-flora-plants-wildflower-shrub-macro-photography-wipes-f__recovered_cd1811869c.jpg",
+        "train/Blueberry leaf/plant-fruit-berry-leaf-flower-food-herb-produce-blueberry-botany-flora-plants-wildflower-shrub-macro-photography-wipes-flowering-plant-bilberry-huckleberry-dayflower-land-plant-dayflower-family-1090218.jpg"
+      ],
+      [
+        "train/Cherry leaf/tree-branch-blossom-plant-fruit-berry-leaf-flower-ripe-food-red-produce-botany-flora-leaves-shrub-fruits-bing-cherry-che__recovered_33e7c719a7.jpg",
+        "train/Cherry leaf/tree-branch-blossom-plant-fruit-berry-leaf-flower-ripe-food-red-produce-botany-flora-leaves-shrub-fruits-bing-cherry-cherries-flowering-plant-rose-family-fruity-cherry-harvest-sweet-cherry-land-plant-913933.jpg"
+      ],
+      [
+        "train/grape leaf/nature-plant-grape-vine-wine-fruit-food-green-produce-agriculture-grapevine-vines-shrub-grapes-winegrowing-rebstock-flow__recovered_b9e6661123.jpg",
+        "train/grape leaf/nature-plant-grape-vine-wine-fruit-food-green-produce-agriculture-grapevine-vines-shrub-grapes-winegrowing-rebstock-flowering-plant-vitis-grape-leaves-green-grapes-swiss-francs-land-plant-grapevine-family-556232.jpg"
+      ],
+      [
+        "train/Potato leaf early blight/18028_1.jpg",
+        "train/Potato leaf late blight/24064_1.jpg"
+      ]
+    ],
+    "cross_split_duplicates": [
+      [
+        "test/Blueberry leaf/blueberry-leaves-normal-above-and-iron-deficient-below-bgahf8.jpg",
+        "train/Blueberry leaf/blueberry-leaves-normal-above-and-iron-deficient-below-bgahf8.jpg"
+      ],
+      [
+        "test/Corn Gray leaf spot/IMG_42231.jpg",
+        "train/Corn leaf blight/IMG_42231.jpg"
+      ],
+      [
+        "test/Corn leaf blight/2015070295153021.jpg",
+        "train/Corn Gray leaf spot/2015070295153021.jpg"
+      ],
+      [
+        "test/Corn leaf blight/corn-gray-leaf-spot-f4.jpg",
+        "train/Corn Gray leaf spot/corn-gray-leaf-spot-f4.jpg"
+      ],
+      [
+        "test/Potato leaf early blight/backus-056-potato-blight.jpg",
+        "train/Potato leaf late blight/backus-056-potato-blight.jpg"
+      ],
+      [
+        "test/Potato leaf late blight/1421_0.jpeg_itok_FMtmgePj__recovered_8612879276.jpg",
+        "train/Potato leaf early blight/1421_0.jpeg_itok_FMtmgePj__recovered_12d49bd1e6.jpg"
+      ],
+      [
+        "test/Potato leaf late blight/5816740026_d42ef24413_Phytophthora-Infestans.jpg",
+        "train/Potato leaf early blight/5816740026_d42ef24413_Phytophthora-Infestans.jpg"
+      ],
+      [
+        "test/Potato leaf late blight/irish-blight-symptoms-on-potato-leaves-atmf8b.jpg",
+        "train/Potato leaf early blight/irish-blight-symptoms-on-potato-leaves-atmf8b.jpg"
+      ],
+      [
+        "test/Tomato leaf bacterial spot/tomato_V8.jpg",
+        "train/Tomato Septoria leaf spot/tomato_V8.jpg"
+      ],
+      [
+        "test/Tomato leaf yellow virus/tylcv-seminar-1-638.jpg",
+        "train/Tomato leaf yellow virus/tylcv-seminar-1-638.jpg"
+      ],
+      [
+        "test/Tomato Septoria leaf spot/early-blight-septoria-ls-fig-3.jpg",
+        "train/Tomato Septoria leaf spot/early-blight-septoria-ls-fig-3.jpg"
+      ]
+    ]
+  },
+  "plantvillage_color": {
+    "root": "E:\\Verdia\\data\\plantvillage\\raw\\color",
+    "valid_images": 54305,
+    "invalid_images": [],
+    "class_counts": {
+      "Apple___Apple_scab": 630,
+      "Apple___Black_rot": 621,
+      "Apple___Cedar_apple_rust": 275,
+      "Apple___healthy": 1645,
+      "Blueberry___healthy": 1502,
+      "Cherry_(including_sour)___Powdery_mildew": 1052,
+      "Cherry_(including_sour)___healthy": 854,
+      "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": 513,
+      "Corn_(maize)___Common_rust_": 1192,
+      "Corn_(maize)___Northern_Leaf_Blight": 985,
+      "Corn_(maize)___healthy": 1162,
+      "Grape___Black_rot": 1180,
+      "Grape___Esca_(Black_Measles)": 1383,
+      "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": 1076,
+      "Grape___healthy": 423,
+      "Orange___Haunglongbing_(Citrus_greening)": 5507,
+      "Peach___Bacterial_spot": 2297,
+      "Peach___healthy": 360,
+      "Pepper,_bell___Bacterial_spot": 997,
+      "Pepper,_bell___healthy": 1478,
+      "Potato___Early_blight": 1000,
+      "Potato___Late_blight": 1000,
+      "Potato___healthy": 152,
+      "Raspberry___healthy": 371,
+      "Soybean___healthy": 5090,
+      "Squash___Powdery_mildew": 1835,
+      "Strawberry___Leaf_scorch": 1109,
+      "Strawberry___healthy": 456,
+      "Tomato___Bacterial_spot": 2127,
+      "Tomato___Early_blight": 1000,
+      "Tomato___Late_blight": 1909,
+      "Tomato___Leaf_Mold": 952,
+      "Tomato___Septoria_leaf_spot": 1771,
+      "Tomato___Spider_mites Two-spotted_spider_mite": 1676,
+      "Tomato___Target_Spot": 1404,
+      "Tomato___Tomato_Yellow_Leaf_Curl_Virus": 5357,
+      "Tomato___Tomato_mosaic_virus": 373,
+      "Tomato___healthy": 1591
+    },
+    "class_count": 38,
+    "mode_counts": {
+      "RGB": 54304,
+      "RGBA": 1
+    },
+    "common_dimensions": {
+      "256x256": 54305
+    },
+    "duplicates": [
+      [
+        "Apple___healthy/11beda66-01e9-4bfd-be37-c0f8646d1478___RS_HL 6271.JPG",
+        "Apple___healthy/13298d36-4425-437d-ae8e-c7d70e200084___RS_HL 6271.JPG"
+      ],
+      [
+        "Apple___healthy/14896dc0-688d-456f-b5ec-a037695b0193___RS_HL 6268.JPG",
+        "Apple___healthy/c21cf428-bfc3-4710-b5d2-69d1c0e94748___RS_HL 6268.JPG"
+      ],
+      [
+        "Apple___healthy/1ab5e019-e5f0-4d8e-a252-94cb0aab8b0a___RS_HL 6269.JPG",
+        "Apple___healthy/3673d121-b5de-481c-b057-d4ee5b4959b1___RS_HL 6269.JPG"
+      ],
+      [
+        "Apple___healthy/3d075f90-7002-4c45-abc0-4f35ee49aa79___RS_HL 6272.JPG",
+        "Apple___healthy/acb21cc2-8d65-4880-a7bb-dcc1eab1564b___RS_HL 6272.JPG"
+      ],
+      [
+        "Apple___healthy/5192db55-4aa7-421c-92d4-c2dac79e7379___RS_HL 6273.JPG",
+        "Apple___healthy/9b75de13-d4b0-4b3f-988c-3e9926eef957___RS_HL 6273.JPG"
+      ],
+      [
+        "Apple___healthy/ced4e27a-5eff-4190-a33a-cdc3d84c811e___RS_HL 6270.JPG",
+        "Apple___healthy/dc18b924-f172-445d-8fed-61445d437aaa___RS_HL 6270.JPG"
+      ],
+      [
+        "Apple___healthy/f2cda910-55c7-46d7-b1a2-9a3bb9792148___RS_HL 6274.JPG",
+        "Apple___healthy/fdbfa6f7-f887-442d-8df1-1f0cf839fc4d___RS_HL 6274.JPG"
+      ],
+      [
+        "Tomato___healthy/068e324c-faf6-40d6-8f83-578907f1cac5___GH_HL Leaf 466.1.JPG",
+        "Tomato___healthy/34c81c57-e1fa-49dd-a49d-34fe8b2385fe___GH_HL Leaf 466.1.JPG"
+      ],
+      [
+        "Tomato___healthy/1af0bfe1-4bcf-4b8b-be66-5d0953eb647e___GH_HL Leaf 482.2.JPG",
+        "Tomato___healthy/cfd491d6-4af5-4728-8f0e-0d330a07174a___GH_HL Leaf 482.2.JPG"
+      ],
+      [
+        "Tomato___healthy/37203047-d8ba-43f7-b31e-d496c41c569c___GH_HL Leaf 389.JPG",
+        "Tomato___healthy/505465db-407b-4e0a-8110-7479dad5261c___GH_HL Leaf 389.JPG"
+      ],
+      [
+        "Tomato___healthy/37aad83b-7ff8-4b35-b3ed-fb8e0f54910b___GH_HL Leaf 342.1.JPG",
+        "Tomato___healthy/e786ac89-29fe-47e3-b49e-b9a9ee7edd9d___GH_HL Leaf 342.1.JPG"
+      ],
+      [
+        "Tomato___healthy/488feb1c-4b9f-44e7-8aa6-4103a9601f5f___GH_HL Leaf 434.JPG",
+        "Tomato___healthy/a5de43e7-fc2f-4a14-a8e6-c0f2f94c84f1___GH_HL Leaf 434.JPG"
+      ],
+      [
+        "Tomato___healthy/9662364c-aaba-45e3-b907-10792d60578c___GH_HL Leaf 220.JPG",
+        "Tomato___healthy/d2ce7896-6fa4-45e6-96c5-d162da0e3e1c___GH_HL Leaf 220.JPG"
+      ],
+      [
+        "Tomato___Late_blight/1a69b38b-c4eb-42c4-9584-bcb14fb8db0c___GHLB2 Leaf 9011.JPG",
+        "Tomato___Late_blight/2c47b891-3c97-48f1-a2cc-5aa53d3a1148___GHLB2 Leaf 9011.JPG"
+      ],
+      [
+        "Tomato___Late_blight/3fae9c64-18f0-4a67-9f97-554248bb1bed___GHLB_PS Leaf 24 Day 16.jpg",
+        "Tomato___Late_blight/5de6da85-f8c4-48c4-b463-3e6bd78884cc___GHLB_PS Leaf 24 Day 16.jpg"
+      ],
+      [
+        "Tomato___Late_blight/48c55974-9fe9-4f4b-94f7-c8cd127d1e05___GHLB_PS Leaf 23.7 Day 13.jpg",
+        "Tomato___Late_blight/bd4f09bd-ee85-4ab1-bce0-8cde3fdd7f1b___GHLB_PS Leaf 23.7 Day 13.jpg"
+      ],
+      [
+        "Tomato___Late_blight/5688ea99-c949-41d0-bbab-9cbf0ffb8bcd___GHLB2 Leaf 8677.JPG",
+        "Tomato___Late_blight/e20107e7-137f-400e-817f-5dc4c58e5d70___GHLB2 Leaf 8677.JPG"
+      ],
+      [
+        "Tomato___Late_blight/5f21282c-e2ef-4c4a-ace1-b5701fe7effc___GHLB2 Leaf 8999.JPG",
+        "Tomato___Late_blight/e5d707cd-077c-43af-bda9-6138e516ff51___GHLB2 Leaf 8999.JPG"
+      ],
+      [
+        "Tomato___Late_blight/861d8b00-57a4-46b0-b51a-09d102dbe119___GHLB_PS Leaf 24 Day 13.jpg",
+        "Tomato___Late_blight/d82b634e-9a19-497b-b698-aaf100d622a1___GHLB_PS Leaf 24 Day 13.jpg"
+      ],
+      [
+        "Tomato___Late_blight/98586693-fe1f-4ea0-8e27-4501b61cf09b___GHLB_PS Leaf 23.5 Day 13.jpg",
+        "Tomato___Late_blight/c1775bad-7c02-41fb-bb7d-f8df91d60ac3___GHLB_PS Leaf 23.5 Day 13.jpg"
+      ],
+      [
+        "Tomato___Late_blight/d6e6897a-5083-4914-9903-804c5684a956___GHLB2 Leaf 102.JPG",
+        "Tomato___Late_blight/d81682aa-746b-4e07-af2b-52ebb6f4c017___GHLB2 Leaf 102.JPG"
+      ]
+    ],
+    "cross_split_duplicates": []
+  },
+  "cross_dataset_duplicates": []
+}

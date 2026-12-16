@@ -14,7 +14,7 @@ Nền tảng demo end-to-end cho chẩn đoán và theo dõi sức khỏe cây t
 - `GET /docs`: Swagger UI.
 
 Backend dùng Supabase PostgreSQL và Supabase Storage S3-compatible cho dữ liệu người dùng. Không lưu ảnh upload người dùng xuống đĩa local. SQLite chỉ dùng trong automated tests cô lập. Tạo tài khoản quản trị khi khởi động bằng
-`ADMIN_EMAIL` và `ADMIN_PASSWORD`. Mô hình TorchScript đã train đặt tại `models/plant_health.pt`, kèm labels và metrics.
+`ADMIN_EMAIL` và `ADMIN_PASSWORD`. Model mới nhất đã train thành công: `models/plant_health.pt`, version `1.0.0+f2d91fc9e338`, chọn epoch 7 theo PlantDoc validation Macro-F1. Các metric offline bên dưới là exploratory vì test images đã được xem trong những lần chạy trước.
 Endpoint chẩn đoán chính từ chối request với HTTP 503 nếu checkpoint không được triển khai,
 không sinh kết quả giả.
 
@@ -26,21 +26,22 @@ Yêu cầu:
 - Nếu chạy Docker: Docker Desktop phải đang **Running**.
 - Model thật đã có sẵn tại `models\plant_health.pt`.
 
-Mở PowerShell tại thư mục `E:\Verdia`:
+Mở PowerShell ở bất kỳ thư mục nào. Các lệnh dưới đây tự chuyển về thư mục gốc
+`E:\Verdia` trước khi tạo môi trường/cài package:
 
 ```powershell
-cd E:\Verdia
+Set-Location E:\Verdia
 ```
 
 ## 2. Chạy backend local
 
 ```powershell
-py -3.13 -m venv .venv
-.venv\Scripts\Activate.ps1
-\.venv\Scripts\python.exe -m pip install -r requirements.txt
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
+Set-Location E:\Verdia
+if (!(Test-Path .\.venv\Scripts\python.exe)) { py -3.13 -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install -r .\requirements.txt
+if (!(Test-Path .\.env)) { Copy-Item .\.env.example .\.env }
 # Điền Supabase DATABASE_URL, bucket name và S3 settings theo phần bên dưới.
-\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 Kiểm tra backend:
@@ -75,7 +76,94 @@ Mở `http://localhost:5173`. Giao diện hỗ trợ:
 
 Kết quả được lưu trong lịch sử của cây.
 
-## 4. Kiểm thử
+## 4. Ứng dụng Android và iOS
+
+Thư mục `mobile` là ứng dụng React Native dùng Expo, kết nối cùng backend API.
+Ứng dụng hỗ trợ đăng ký/đăng nhập, dashboard, chụp/chọn ảnh chẩn đoán, lịch sử,
+quản lý cây, thư viện bệnh, nhật ký chăm sóc, nhắc nhở, thông báo, hỏi đáp, hồ sơ
+và màn hình quản trị cơ bản cho tài khoản `ADMIN`. Trang web trong `frontend`
+vẫn chạy độc lập và giữ các màn hình quản trị đầy đủ.
+
+### Chạy trên điện thoại thật bằng Expo Go
+
+1. Cài Expo Go trên điện thoại Android hoặc iPhone. Điện thoại và máy tính phải
+   cùng mạng Wi-Fi.
+2. Tạo `mobile\.env` từ mẫu và thay IP bằng IPv4 của máy tính:
+
+   ```powershell
+   cd E:\Verdia\mobile
+   if (!(Test-Path .env)) { Copy-Item .env.example .env }
+   notepad .env
+   ```
+
+   Ví dụ:
+
+   ```env
+   EXPO_PUBLIC_API_URL=http://YOUR_COMPUTER_IPV4:8000
+   ```
+
+   Thay `YOUR_COMPUTER_IPV4` bằng địa chỉ IPv4 hiện trên máy chạy Expo và
+   backend. Ví dụ trong lần chạy hiện tại là `192.168.101.40`.
+
+3. Đảm bảo backend đang chạy và truy cập được từ mạng nội bộ. Nếu chạy backend
+   trực tiếp trên máy tính, khởi động với host `0.0.0.0`:
+
+   ```powershell
+   cd E:\Verdia
+   .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+
+   Cho phép cổng 8000 qua Windows Firewall khi được hỏi. Dùng IP máy tính trong
+   `EXPO_PUBLIC_API_URL`, không dùng `localhost` trên điện thoại.
+4. Chạy ứng dụng:
+
+   ```powershell
+   cd E:\Verdia\mobile
+   npm install
+   npm start
+   ```
+
+5. Quét QR trong terminal/trang Expo bằng Expo Go. Cấp quyền camera và thư viện
+   ảnh để thử chẩn đoán. Đăng ký tài khoản mới hoặc đăng nhập như trên web.
+   Nếu Metro/Expo đã chạy trước khi sửa `mobile\.env`, dừng bằng `Ctrl+C` rồi
+   khởi động lại với cache mới:
+
+   ```powershell
+   npx expo start -c
+   ```
+
+Ứng dụng Expo yêu cầu Node.js `22.13+` hoặc `24.3+`; Node.js 25 không nằm trong
+các phiên bản runtime được hỗ trợ bởi phiên bản Expo hiện tại.
+
+Android Emulator có thể dùng `EXPO_PUBLIC_API_URL=http://10.0.2.2:8000`.
+Để chạy web, tiếp tục dùng frontend hiện tại ở `http://localhost:5173` hoặc
+`http://localhost:8080` khi chạy Docker Compose.
+
+### Build ứng dụng cài đặt
+
+Có thể tạo Android build local bằng Android Studio/Android SDK. Build iOS cần
+macOS và Xcode nếu build local; trên Windows dùng Expo Application Services
+(EAS) để build trên cloud. Expo Go dùng để phát triển/thử nghiệm, không tạo file
+phát hành App Store hoặc Google Play.
+
+Build phát hành cần đăng nhập tài khoản Expo và liên kết project:
+
+```powershell
+cd E:\Verdia\mobile
+npx eas-cli@latest login
+npx eas-cli@latest build:configure
+```
+
+Đặt `EXPO_PUBLIC_API_URL` thành địa chỉ HTTPS công khai của backend trong cấu
+hình môi trường EAS, rồi chạy:
+
+```powershell
+npx eas-cli@latest build --platform all --profile production
+```
+
+Chế độ production không cho phép HTTP không mã hóa.
+
+## 5. Kiểm thử
 
 Từ PowerShell tại thư mục gốc:
 
@@ -86,7 +174,7 @@ npm test -- --run
 npm run build
 ```
 
-## 5. Tài khoản quản trị
+## 6. Tài khoản quản trị
 
 Sửa `.env`:
 
@@ -99,7 +187,7 @@ SECRET_KEY=chuỗi-ngẫu-nhiên-dài
 Khởi động lại backend, sau đó đăng nhập bằng tài khoản này để gọi các endpoint
 `/api/v1/admin/*`.
 
-## 6. Chạy production bằng Docker
+## 7. Chạy production bằng Docker
 
 Cài và mở Docker Desktop trước, sau đó:
 
@@ -126,7 +214,7 @@ docker compose down
 Database và ảnh người dùng vẫn nằm trên Supabase khi container được tạo lại. Chỉ
 log debug và model/dataset artifacts nằm trên filesystem project.
 
-## 7. Mở trên điện thoại trong cùng Wi-Fi
+## 8. Mở web trên điện thoại trong cùng Wi-Fi
 
 Lấy IP máy tính:
 
@@ -179,92 +267,148 @@ Tài liệu: [Supabase database connection strings](https://supabase.com/docs/gu
 
 ## Dataset, model training, evaluation, and web uploads
 
-These are separate data flows:
+The model is a 38-class classifier, not a PlantVillage-only image filter. It is
+trained on all PlantVillage training images plus reviewed PlantDoc training
+images. Both image sources use the same canonical PlantVillage class IDs.
+PlantDoc folder aliases are mapped through the reviewed crosswalk. Per the
+dataset clarification, crop-only folder labels with no disease name map to the
+matching healthy class. An uploaded photo is run through the same classifier
+regardless of where it came from; photos unlike either training domain can
+still be misclassified, so low-confidence predictions are returned as uncertain.
 
-1. Offline `train`/`validation`/`test` rows are indexed in `data/manifests/`.
-2. A signed-in user image is inference input and is stored in the private Supabase bucket. It is never added to the training manifests.
-3. A formal real-world test needs new field images with independent expert labels. `data/field_test_locked/` is intentionally empty today.
+### Which files/folders are used
 
-### Dataset files and split integrity
+| Path | Purpose |
+|---|---|
+| `data/plantvillage/raw/color/` | PlantVillage source photos. |
+| `data/plantdoc/train/` | PlantDoc source photos eligible for training only after reviewed mapping and duplicate/group checks. |
+| `data/plantdoc/test/` | PlantDoc offline cross-domain evaluation only; never training or checkpoint selection. |
+| `data/prepared/plantvillage/manifest.csv` | PlantVillage-only baseline input; its rows identify train, validation, and official test images. |
+| `data/prepared/domain_adaptation/manifest.csv` | Generated PlantVillage + mapped PlantDoc training input. The trainer reads only train/validation rows. |
+| `data/dataset_audit/` | Audit outputs: image validity, hashes, duplicate candidates, source-label coverage, and split checks. Used to build prepared manifests; not passed as model input. |
+| `data/manifests/` | Optional full-export inventory and split-specific CSV views/checksums; not read by the training command below. |
+| `data/processed/experiment_v1/` | Optional convenience copies from the full export; not read by the trainer. |
+| `data/registry/` | Canonical crop/disease IDs and stable class indices shared by training, API, and UI. |
+| `data/field_test_locked/` | Optional empty template from the full export; reserved for independently labelled real-world photos, never training. |
+| Web uploads | Stored in private Supabase Storage, with diagnosis metadata in PostgreSQL. Uploads are inference only and never auto-enter training. |
 
-- `data/manifests/experiment_v1_manifest.csv` is the current PlantVillage-only trainer input. `scripts/train.py` discards every row except `train` and `validation` before creating its class map or opening images.
-- `final_train.csv`: 38,940 images; `final_validation.csv`: 4,338; `final_test_internal.csv`: 10,709 official PlantVillage test images.
-- `final_test_external.csv`: 236 PlantDoc official-test rows with label mapping status. It must not be used for tuning.
-- Per-source manifests: `plantvillage_train.csv`, `plantvillage_test.csv`, `plantdoc_train.csv`, `plantdoc_test.csv`. Checksums: `data/manifests/SHA256SUMS.json`.
-- Registry: `data/registry/canonical_classes.csv`, `plant_registry.csv`, `disease_registry.csv`, `label_mapping.csv`.
-- Full findings and limitations: `DATASET_AUDIT.md`, `DATASET_PROTOCOL.md`, `LABEL_MAPPING.md`, `PROJECT_PLAN.md`, and `TASKS.md`.
+`data/plantvillage/data_distribution_for_SVM/{train,test}` is a legacy dataset
+split; do not train from it. Manifests contain paths and labels, not the image
+bytes themselves. `label_mapping.yaml` is the reviewed mapping source;
+`ml/configs/plantdoc_label_mapping.json` and the registry exports are generated
+views, not separate mapping authorities.
 
-Do not use `data/plantvillage/data_distribution_for_SVM/{train,test}`. It is a legacy numeric split with cross-contamination against the pinned official split. PlantDoc has ambiguous source labels; only `exact` and `verified` mappings enter closed-set training/evaluation. The PlantDoc test has already been inspected under an earlier mapping, so treat its metrics as exploratory. The PlantVillage official test has also already been inspected; do not use either test to tune future models.
+PlantDoc has 29 source labels including one unclassified root label. The
+user-confirmed crosswalk maps all 28 named class folders to canonical classes;
+the root `unclassified` label remains unmapped because it has no trustworthy
+class name. The current YAML contains no `ambiguous` or `uncertain` statuses.
+Rebuild manifests after any mapping change; training uses mapped PlantDoc train
+images, validation is used for checkpoint selection, and `data/plantdoc/test/`
+stays held out. Previous test results are exploratory because those test images
+have already been inspected. Checkpoint `1.0.0+f2d91fc9e338` reached
+PlantDoc validation Macro-F1 `0.6405` at epoch 7; epoch 8 fell to `0.6064`.
+On PlantVillage official test it scored `0.9948` accuracy and `0.9926` macro-F1.
+On the PlantDoc test it scored `0.6800` accuracy and `0.6647` macro-F1 across
+225 images and 27 represented classes after excluding 11 exact duplicates.
+The PlantDoc confidence threshold is `0.8517` from PlantVillage validation;
+it rejected `61.3%` of mapped PlantDoc test images as uncertain. Treat these
+test scores as exploratory, not fresh blind evidence.
 
-### Rebuild dataset artifacts
+### Required audit and prepare
 
-Run from the repository root after downloading/auditing the pinned data:
+Run this sequence after the clean reset or whenever source images change. It
+builds the files required by `train.py` without generating optional
+`data/manifests/`, `data/processed/`, or `data/field_test_locked/` copies:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\audit_datasets.py
 .\.venv\Scripts\python.exe scripts\audit_perceptual_hashes.py
-.\.venv\Scripts\python.exe scripts\build_dataset_artifacts.py
+.\.venv\Scripts\python.exe scripts\prepare_training_data.py
 .\.venv\Scripts\python.exe scripts\build_dataset_manifest.py
-.\.venv\Scripts\python.exe scripts\export_project_manifests.py
-.\.venv\Scripts\python.exe scripts\validate_training_manifest.py
-```
-
-The last command must report `PASS`. It also reports fallback IDs, which are not verified physical-leaf IDs.
-
-### Current checkpoint
-
-The repository's committed EfficientNet-B0 weights were restored because the checkpoint files were missing from this working tree. The weights were not retrained in this pass. Metadata and class maps are generated from the committed weights, training history, and reviewed registry:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\register_checkpoint_metadata.py
-```
-
-Checkpoint: `models/plant_health.pt` (TorchScript) and `models/plant_health.pth` (state dict). Eight historical epochs; PlantVillage validation Macro-F1 0.9527; loss was unweighted cross-entropy. Previously reported official-test accuracy 0.9600 and Macro-F1 0.9510 are historical, already-inspected aggregate metrics. Detailed per-class test artifacts are missing from this checkout; see `MODEL_EVALUATION.md`.
-
-### Start a separate PlantVillage training run
-
-Use a new output filename so the approved/current checkpoint is preserved. The trainer defaults to square-root inverse-frequency weights, which differs from the historical unweighted run. Do not use `--resume` with that old checkpoint.
-
-```powershell
-.\.venv\Scripts\python.exe scripts\train.py `
-  --manifest data\manifests\experiment_v1_manifest.csv `
-  --output models\plant_health_weighted_v2.pt `
-  --epochs 8 `
-  --freeze-epochs 2 `
-  --batch-size 32 `
-  --image-size 224 `
-  --architecture efficientnet_b0 `
-  --class-weighting sqrt_inverse
-```
-
-This can take a long time on CPU. `--max-per-class 10` is only a quick pipeline smoke run and must not be reported as a trained benchmark. Use a genuinely untouched holdout for final evaluation; the existing PlantVillage and PlantDoc test results have already been inspected.
-
-### Optional PlantDoc domain adaptation
-
-This creates a distinct manifest and checkpoint. Only exact/verified PlantDoc training labels are eligible. Checkpoint selection uses the PlantDoc validation subset, never either test set:
-
-```powershell
+.\.venv\Scripts\python.exe scripts\export_project_manifests.py --registry-only
 .\.venv\Scripts\python.exe scripts\prepare_domain_adaptation_data.py
+.\.venv\Scripts\python.exe scripts\validate_training_manifest.py --manifest data\prepared\domain_adaptation\manifest.csv
+```
+
+Only when `label_mapping.yaml` changes, run the mapping-view generator to check
+source-folder coverage and refresh the derived JSON/report; it is not a direct
+training input:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\build_dataset_artifacts.py
+```
+
+The final required command must report `PASS`, no group/path overlap, and
+`official_test_used_for_training_or_validation: false`. Mapping decisions are
+in [LABEL_MAPPING.md](LABEL_MAPPING.md). Preserve the reviewed aliases and
+healthy-class mappings in `label_mapping.yaml`; do not edit generated mapping
+views independently. The PlantDoc test folder must not enter training or
+checkpoint selection.
+
+### Train and evaluate
+
+After rebuilding the manifests, train a new checkpoint using the
+domain-adaptation manifest and PlantDoc validation for checkpoint selection:
+
+```powershell
+if (-not (Test-Path data\prepared\domain_adaptation\manifest.csv)) { throw "Run the required audit and prepare commands first." }
+if (-not (Test-Path data\registry\canonical_classes.csv)) { throw "The canonical registry is missing; rerun the registry export." }
 .\.venv\Scripts\python.exe scripts\train.py `
   --manifest data\prepared\domain_adaptation\manifest.csv `
-  --output models\plant_health_domain_adaptation.pt `
-  --epochs 8 `
-  --freeze-epochs 2 `
-  --batch-size 32 `
-  --image-size 224 `
-  --architecture efficientnet_b0 `
+  --output models\plant_health.pt `
+  --epochs 8 --freeze-epochs 2 --batch-size 32 --image-size 224 `
+  --architecture efficientnet_b0 --class-weighting sqrt_inverse `
   --selection-metric validation_plantdoc_macro_f1
 ```
 
-Compare validation results by source. Since the official PlantDoc test has already been inspected, it cannot provide a new blind final comparison; collect and lock independent field photos instead.
+Do not pass `--max-per-class`; that option is for smoke checks only. The trainer
+saves the best validation-selected epoch and writes sidecars used for inference,
+reproducibility, thresholding, and evaluation. Then refresh both offline
+evaluations (these test sets have already been inspected, so treat results as
+exploratory rather than blind evidence):
 
-### Web inference
+```powershell
+.\.venv\Scripts\python.exe scripts\evaluate.py --manifest data\prepared\plantvillage\manifest.csv --split test --checkpoint models\plant_health.pt
+.\.venv\Scripts\python.exe scripts\evaluate_plantdoc.py --checkpoint models\plant_health.pt
+```
 
-Start backend and frontend using the earlier setup sections. Log in, open **Ph?n t?ch l? c?y**, upload a new JPG/PNG/WEBP, choose a supported crop or leave crop identification automatic, then submit. `POST /api/v1/diagnoses` validates and preprocesses the image, runs the already-loaded model, stores the original privately in Supabase Storage, and persists the diagnosis and canonical IDs in PostgreSQL. Uploads are never written to a local upload folder or fed into training. A selected crop filters the returned top-k classes to that crop; if the global model disagrees, the API returns `uncertain` and no disease conclusion.
+PlantVillage offline test is 10,709 official held-out images. PlantDoc offline
+test is a separate cross-domain dataset split; neither one is a photo newly
+uploaded through the website. Do not select/tune a model on these previously
+observed tests. For real-world accuracy, collect a new expert-labelled field
+set in `data/field_test_locked/`, evaluate it once, and do not use it to train.
 
-The current OOD mechanism is a validation-calibrated max-softmax baseline, not a guarantee against non-leaf or unknown diseases. Do not present it as certified OOD detection. No real field set or robust OOD benchmark is available yet.
+### Test a new photo through the app
+
+Run the backend/frontend, sign in, open **AI Disease Detection**, and upload a
+new JPG/PNG/WEBP. The `/api/v1/diagnoses` endpoint performs inference and stores
+the image in private Supabase Storage. It does not add the photo to any dataset.
+This tests that the app/API/model path works, not accuracy; accuracy requires
+ground-truth labels. PlantDoc photos are not outside the model's prediction
+scope; the only current unmapped PlantDoc label is the root `unclassified`
+group, which is excluded from known-class supervision and evaluation.
+The confidence threshold is calibrated from PlantVillage validation to avoid
+accepting uncertain/out-of-domain images too aggressively. This conservative
+threshold can return `uncertain` on many PlantDoc-style photos.
+
+### Model artifacts created by training
+
+`plant_health.pt` is the scripted inference/export checkpoint and
+`plant_health.pth` is the PyTorch state dict loaded by the backend (and used for
+integrity verification). `plant_health.labels.txt` fixes output label order;
+`plant_health.metadata.json` stores architecture, class map, hashes and
+preprocessing; `plant_health.threshold.json` stores the validation-calibrated
+confidence threshold; `plant_health.training.json` records training provenance
+and epoch metrics; evaluation JSON files record validation and offline test
+metrics. `class_to_idx.json` and `idx_to_class.json` are small generated class
+index files. Registry-only export creates them before training; training adds
+the checkpoint and its sidecars. Keep one active checkpoint set under the
+`plant_health.*` names.
 
 ### Verification commands
+
+Run these after rebuilding the generated registry and manifests above; API tests
+load the generated registry during module initialization.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -273,5 +417,3 @@ npm run test
 npm run typecheck
 npm run build
 ```
-
-The project has not been deployed or live-verified against Supabase as part of this audit. See `PROJECT_PLAN.md` and `TASKS.md` for remaining acceptance work.

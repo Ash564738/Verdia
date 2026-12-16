@@ -28,6 +28,23 @@ def main() -> None:
             if relative.startswith("train/"):
                 pd_exact_train_exclusions.add((ROOT / "data/plantdoc" / relative).resolve().as_posix().lower())
     phash_report = json.loads((ROOT / "data/dataset_audit/phase1_perceptual_hash_report.json").read_text(encoding="utf-8"))
+    perceptual_manifest = ROOT / "data/dataset_audit/phase1_perceptual_manifest.csv"
+    perceptual_rows = list(csv.DictReader(perceptual_manifest.open(encoding="utf-8", newline="")))
+    heldout_test_hashes = {
+        row["sha256"]
+        for row in perceptual_rows
+        if row["split"] in {"official_test", "test"}
+    }
+    plantvillage_test_hashes = {
+        row["sha256"]
+        for row in perceptual_rows
+        if row["dataset"] == "PlantVillage-color" and row["split"] == "official_test"
+    }
+    plantvillage_hashes = {
+        row["sha256"]
+        for row in perceptual_rows
+        if row["dataset"] == "PlantVillage-color"
+    }
     pd_near_train_exclusions: set[str] = set()
     for pair in phash_report.get("candidates", []):
         if pair["dataset_a"] == pair["dataset_b"] == "PlantDoc" and pair["split_a"] != pair["split_b"] and not pair["exact_sha256_match"]:
@@ -52,7 +69,11 @@ def main() -> None:
         quality_status = source["quality_status"]
         if dataset_name == "PlantVillage Color":
             prepared = training_rows.get(key)
-            if prepared:
+            if source["split"] == "official_train" and source["sha256"] in heldout_test_hashes:
+                split = "excluded"
+                exclude_reason = "exact_duplicate_of_held_out_test_image"
+                group_id = source["image_path"].split("/")[0] + ":" + Path(source["image_path"]).stem.split("___")[0]
+            elif prepared:
                 split = prepared["split"]
                 group_id = prepared["group_id"]
             elif split == "official_test":
@@ -70,8 +91,14 @@ def main() -> None:
             parts = Path(source["image_path"]).parts
             split = parts[0] if parts and parts[0] in {"train", "test"} else "excluded"
             group_id = "sha256:" + source["sha256"]
-            if split == "train" and key in pd_exact_train_exclusions:
+            if split == "test" and source["sha256"] in plantvillage_test_hashes:
+                split, exclude_reason = "excluded", "exact_duplicate_of_plantvillage_test_image"
+            elif split == "train" and key in pd_exact_train_exclusions:
                 split, exclude_reason = "excluded", "exact_duplicate_copy_of_official_test_image"
+            elif split == "train" and source["sha256"] in heldout_test_hashes:
+                split, exclude_reason = "excluded", "exact_duplicate_of_held_out_test_image"
+            elif split == "train" and source["sha256"] in plantvillage_hashes:
+                split, exclude_reason = "excluded", "exact_duplicate_of_plantvillage_image"
             elif split == "train" and key in pd_near_train_exclusions:
                 split, quality_status, exclude_reason = "excluded", "near_duplicate_cross_split_requires_manual_review", "near_duplicate_candidate_against_official_test"
             elif split == "excluded":

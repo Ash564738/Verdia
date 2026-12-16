@@ -81,6 +81,21 @@ def main() -> None:
                 candidate = (args.dataset_root / "raw" / "color" / relative).resolve().as_posix()
                 duplicate_train_paths.add(candidate)
 
+    perceptual_manifest = Path("data/dataset_audit/phase1_perceptual_manifest.csv")
+    if not perceptual_manifest.is_file():
+        raise SystemExit("Current perceptual-hash audit is required before preparing training data")
+    audited_rows = list(csv.DictReader(perceptual_manifest.open(encoding="utf-8", newline="")))
+    test_hashes = {
+        row["sha256"]
+        for row in audited_rows
+        if row["split"] in {"official_test", "test"}
+    }
+    plantvillage_hashes = {
+        row["image_path"]: row["sha256"]
+        for row in audited_rows
+        if row["dataset"] == "PlantVillage-color"
+    }
+
     # Drop any official-train group that also occurs in official test. This
     # preserves the published test set and prevents the known fallback IDs from
     # leaking copies across the boundary.
@@ -91,11 +106,16 @@ def main() -> None:
     group_lookup: dict[str, tuple[str, bool]] = {}
     removed_train_overlap = 0
     removed_train_exact_duplicates = 0
+    removed_train_test_duplicates = 0
     for path in official_train:
         identity = group_id(path, path.parent.name, leaf_map)
         group_lookup[str(path)] = identity
         if path.resolve().as_posix() in duplicate_train_paths:
             removed_train_exact_duplicates += 1
+            continue
+        relative_path = path.relative_to(args.dataset_root / "raw" / "color").as_posix()
+        if plantvillage_hashes.get(relative_path) in test_hashes:
+            removed_train_test_duplicates += 1
             continue
         if (path.parent.name, identity[0]) in test_groups:
             removed_train_overlap += 1
@@ -129,6 +149,9 @@ def main() -> None:
     for path in official_train:
         group, matched = group_lookup[str(path)]
         if path.resolve().as_posix() in duplicate_train_paths:
+            continue
+        relative_path = path.relative_to(args.dataset_root / "raw" / "color").as_posix()
+        if plantvillage_hashes.get(relative_path) in test_hashes:
             continue
         if (path.parent.name, group) in test_groups:
             continue
@@ -177,6 +200,7 @@ def main() -> None:
     print(f"Split summary: {summary}")
     print(f"Official-train rows quarantined due to leaf group overlap with official test: {removed_train_overlap}")
     print(f"Official-train exact duplicates quarantined: {removed_train_exact_duplicates}")
+    print(f"Official-train exact duplicates of any held-out test image quarantined: {removed_train_test_duplicates}")
     fallback_validation = sum(row["group_source"] != "leaf-map" and row["split"] == "validation" for row in rows)
     print(f"Rows using fallback image identifiers because leaf-map has no exact leaf ID: {fallback_count}/{len(rows)}; in validation={fallback_validation}")
     print("Label list:", ", ".join(sorted(by_class)))
