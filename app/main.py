@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import hashlib
+import mimetypes
 import os
 import logging
 import secrets
@@ -553,12 +554,18 @@ async def upload_plant_image(request: Request, plant_id: str, file: UploadFile =
 
 
 @app.get("/api/v1/my-plants/{plant_id}/image")
-def plant_image(plant_id: str, user: dict[str, Any] = Depends(current_user)) -> Response:
+def plant_image(plant_id: str, inline: bool = Query(False), user: dict[str, Any] = Depends(current_user)) -> Response:
     with connection() as db:
         plant = owned(db, "plants", plant_id, user["id"])
     key = plant.get("image_path")
     if not key:
         raise HTTPException(404, "Plant image not found")
+    if inline:
+        return Response(
+            content=read_private_image(key),
+            media_type=mimetypes.guess_type(key)[0] or "application/octet-stream",
+            headers={"Cache-Control": "private, no-store"},
+        )
     local_path = local_image_path(key)
     if local_path:
         return FileResponse(local_path)
@@ -703,16 +710,22 @@ def diagnosis_detail(diagnosis_id: str, user: dict[str, Any] = Depends(current_u
 
 
 @app.get("/api/v1/diagnoses/{diagnosis_id}/image")
-def diagnosis_image(diagnosis_id: str, user: dict[str, Any] = Depends(current_user)) -> Response:
+def diagnosis_image(diagnosis_id: str, inline: bool = Query(False), user: dict[str, Any] = Depends(current_user)) -> Response:
     with connection() as db:
         owned(db, "diagnoses", diagnosis_id, user["id"])
         image = row_dict(db.execute(
-            "SELECT storage_key FROM diagnosis_images WHERE diagnosis_id=? AND user_id=?",
+            "SELECT storage_key,filename FROM diagnosis_images WHERE diagnosis_id=? AND user_id=?",
             (diagnosis_id, user["id"]),
         ).fetchone())
     if not image:
         raise HTTPException(404, "Diagnosis image not found")
     key = image["storage_key"]
+    if inline:
+        return Response(
+            content=read_private_image(key),
+            media_type=mimetypes.guess_type(image.get("filename") or key)[0] or "application/octet-stream",
+            headers={"Cache-Control": "private, no-store"},
+        )
     local_path = local_image_path(key)
     if local_path:
         return FileResponse(local_path)
@@ -855,7 +868,10 @@ def create_care(payload: CareRequest, user: dict[str, Any] = Depends(current_use
     item_id = str(uuid.uuid4())
     with connection() as db:
         if payload.plant_id: owned(db, "plants", payload.plant_id, user["id"])
-        db.execute("INSERT INTO care_logs VALUES (?,?,?,?,?,?)", (item_id, user["id"], payload.plant_id, payload.kind, payload.note, payload.occurred_at or now(), now()))
+        db.execute(
+            "INSERT INTO care_logs (id,user_id,plant_id,kind,note,occurred_at,created_at) VALUES (?,?,?,?,?,?,?)",
+            (item_id, user["id"], payload.plant_id, payload.kind, payload.note, payload.occurred_at or now(), now()),
+        )
         audit(db, user["id"], "care_log.created", "care_log", item_id)
     return {"id": item_id, **payload.model_dump(), "occurred_at": payload.occurred_at or now()}
 

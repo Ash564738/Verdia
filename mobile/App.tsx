@@ -9,6 +9,7 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -322,7 +323,7 @@ export default function App() {
             onSaved={() => void loadWorkspace(token)}
           />
         )}
-        {tab === "history" && <HistoryScreen history={history} loading={loading} />}
+        {tab === "history" && <HistoryScreen token={token} history={history} loading={loading} />}
         {tab === "plants" && (
           <PlantsScreen
             token={token}
@@ -909,20 +910,137 @@ function DiagnosisResult({ result }: { result: ApiDiagnosis }) {
 }
 
 function HistoryScreen({
+  token,
   history,
   loading,
 }: {
+  token: string;
   history: HistoryItem[];
   loading: boolean;
 }) {
+  const [selected, setSelected] = useState<HistoryItem | null>(null);
+  const [detail, setDetail] = useState<HistoryItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+
+  useEffect(() => {
+    if (!selected) {
+      setDetail(null);
+      setDetailError("");
+      return;
+    }
+
+    let active = true;
+    setDetail(selected);
+    setDetailError("");
+    setDetailLoading(true);
+    void apiRequest<HistoryItem>(
+      `/api/v1/diagnoses/${encodeURIComponent(selected.id)}`,
+      token,
+    )
+      .then((response) => {
+        if (active) setDetail(response);
+      })
+      .catch((reason: unknown) => {
+        if (active) setDetailError(errorMessage(reason));
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selected, token]);
+
   return (
     <View>
       <Text style={styles.screenTitle}>Diagnosis history</Text>
+      <Text style={styles.hint}>Tap a result to review its saved prediction and care guidance.</Text>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
-      {history.map((item) => <DiagnosisCard key={item.id} item={item} />)}
+      {history.map((item) => (
+        <Pressable
+          key={item.id}
+          accessibilityRole="button"
+          accessibilityLabel={`View saved diagnosis for ${item.plant?.name || item.plant?.name_vi || "plant"}`}
+          onPress={() => setSelected(item)}
+        >
+          <DiagnosisCard item={item} />
+        </Pressable>
+      ))}
       {!history.length && !loading ? (
         <EmptyState text="Your diagnoses will appear here." />
       ) : null}
+      <Modal
+        visible={Boolean(selected)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelected(null)}
+      >
+        <View style={styles.diagnosisModalBackdrop}>
+          <View style={styles.diagnosisModal}>
+            <View style={styles.diagnosisModalHeader}>
+              <View style={styles.diagnosisModalHeadingCopy}>
+                <Text style={styles.eyebrow}>SAVED DIAGNOSIS</Text>
+                <Text style={styles.diagnosisModalTitle}>
+                  {detail?.disease?.name || detail?.disease?.name_vi || (detail ? diagnosisStatus(detail.status) : "Diagnosis details")}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close diagnosis details"
+                onPress={() => setSelected(null)}
+                style={styles.diagnosisModalClose}
+              >
+                <Ionicons name="close" size={22} color={palette.text} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={styles.diagnosisModalContent}>
+              {detailLoading ? <ActivityIndicator color={palette.green} /> : null}
+              {detailError ? <Text style={styles.errorText}>{detailError}</Text> : null}
+              {detail ? (
+                <>
+                  <Text style={styles.bodyText}>
+                    {detail.plant?.name || detail.plant?.name_vi || "No linked plant"}
+                    {" · "}
+                    {diagnosisStatus(detail.status)}
+                  </Text>
+                  <Text style={styles.hint}>
+                    {detail.created_at ? new Date(detail.created_at).toLocaleString("en-US") : ""}
+                  </Text>
+                  <View style={styles.diagnosisConfidence}>
+                    <Text style={styles.diagnosisConfidenceLabel}>Confidence</Text>
+                    <Text style={styles.diagnosisConfidenceValue}>
+                      {Math.round((detail.prediction?.confidence ?? detail.confidence ?? 0) * 100)}%
+                    </Text>
+                  </View>
+                  {detail.prediction?.top_predictions?.length ? (
+                    <>
+                      <Text style={styles.sectionTitle}>Other possible results</Text>
+                      {detail.prediction.top_predictions.map((prediction, index) => (
+                        <View key={`${prediction.class}-${index}`} style={styles.diagnosisPredictionRow}>
+                          <Text style={styles.diagnosisPredictionName}>
+                            {prediction.class.replaceAll("_", " ")}
+                          </Text>
+                          <Text style={styles.diagnosisPredictionConfidence}>
+                            {Math.round(prediction.confidence * 100)}%
+                          </Text>
+                        </View>
+                      ))}
+                    </>
+                  ) : null}
+                  {detail.recommendation ? (
+                    <>
+                      <Text style={styles.sectionTitle}>Care guidance</Text>
+                      <Text style={styles.bodyText}>{detail.recommendation}</Text>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1253,7 +1371,7 @@ function CareScreen({
         <View style={styles.careHeroIcon}><Text style={styles.careHeroEmoji}>🌿</Text></View>
         <Text style={styles.eyebrow}>HEALTHY PLANTS START WITH GOOD ROUTINES</Text>
         <Text style={styles.careHeroTitle}>Care schedule</Text>
-        <Text style={styles.bodyText}>Log activities and schedule reminders so every plant gets timely care.</Text>
+        <Text style={styles.bodyText}>Keep completed activities in your log and future plans in your reminders.</Text>
         <View style={styles.careStats}>
           <View style={styles.careStat}><Text style={styles.careStatValue}>{careLogs.length}</Text><Text style={styles.careStatLabel}>Activities logged</Text></View>
           <View style={styles.careStat}><Text style={styles.careStatValue}>{reminders.filter((reminder) => !reminder.completed).length}</Text><Text style={styles.careStatLabel}>Tasks to do</Text></View>
@@ -1261,10 +1379,10 @@ function CareScreen({
       </View>
       <View style={styles.careFormCard}>
         <View style={styles.careFormHeading}>
-          <View style={styles.careFormIcon}><Text style={styles.careFormEmoji}>▤</Text></View>
-          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>CARE LOG</Text><Text style={styles.careFormTitle}>Log an activity</Text><Text style={styles.careFormSubtitle}>Record something you have done for your plant.</Text></View>
+          <View style={styles.careFormIcon}><Ionicons name="checkmark-done-outline" size={23} color={palette.green} /></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>ALREADY DONE</Text><Text style={styles.careFormTitle}>Log completed care</Text><Text style={styles.careFormSubtitle}>Record an activity you have already done. This does not schedule a reminder.</Text></View>
         </View>
-        <Field label="Activity" value={kind} onChangeText={setKind} />
+        <Field label="Completed activity" value={kind} onChangeText={setKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
             <Text style={styles.fieldLabel}>Plant</Text>
@@ -1275,14 +1393,14 @@ function CareScreen({
           </View>
         ) : null}
         <Field label="Notes" value={note} onChangeText={setNote} multiline />
-        <PrimaryButton label={busy ? "Saving..." : "Save care log"} disabled={busy} onPress={() => void createCareLog()} />
+        <PrimaryButton label={busy ? "Saving..." : "Record activity"} disabled={busy} onPress={() => void createCareLog()} />
       </View>
       <View style={styles.careFormCard}>
         <View style={styles.careFormHeading}>
-          <View style={[styles.careFormIcon, styles.careReminderIcon]}><Text style={[styles.careFormEmoji, styles.careReminderEmoji]}>◷</Text></View>
-          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>REMINDERS</Text><Text style={styles.careFormTitle}>Schedule plant care</Text><Text style={styles.careFormSubtitle}>Choose a task and when you want to be reminded.</Text></View>
+          <View style={[styles.careFormIcon, styles.careReminderIcon]}><Ionicons name="calendar-outline" size={22} color="#7042a6" /></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>PLAN AHEAD</Text><Text style={styles.careFormTitle}>Schedule future care</Text><Text style={styles.careFormSubtitle}>Choose a task and a future time. It appears in Upcoming tasks until completed.</Text></View>
         </View>
-        <Field label="Task" value={reminderKind} onChangeText={setReminderKind} />
+        <Field label="Planned task" value={reminderKind} onChangeText={setReminderKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
             <Text style={styles.fieldLabel}>Plant</Text>
@@ -1292,13 +1410,13 @@ function CareScreen({
             </View>
           </View>
         ) : null}
-        <Field label="Date and time (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
+        <Field label="Reminder date and time (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
         <Text style={styles.careInputHint}>Example: 2026-12-17T09:00:00.000Z</Text>
         <Field label="Notes (optional)" value={reminderNote} onChangeText={setReminderNote} multiline />
-        <PrimaryButton label={busy ? "Saving..." : "Create reminder"} disabled={busy} onPress={() => void createReminder()} />
+        <PrimaryButton label={busy ? "Saving..." : "Schedule reminder"} disabled={busy} onPress={() => void createReminder()} />
       </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>CARE LOG</Text><Text style={styles.careSectionTitle}>Recent activity</Text></View><Text style={styles.careCount}>{careLogs.length}</Text></View>
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>COMPLETED</Text><Text style={styles.careSectionTitle}>Activity log</Text></View><Text style={styles.careCount}>{careLogs.length}</Text></View>
       {careLogs.length ? careLogs.map((log) => (
         <View key={log.id} style={styles.careLogCard}>
           <View style={styles.careLogIcon}><Text style={styles.careLogLeaf}>🌱</Text></View>
@@ -1317,10 +1435,10 @@ function CareScreen({
           </View>
         </View>
       )) : <EmptyState text="No care activities yet." />}
-      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>PLAN</Text><Text style={styles.careSectionTitle}>Upcoming tasks</Text></View><Text style={styles.careCount}>{reminders.filter((reminder) => !reminder.completed).length}</Text></View>
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>SCHEDULED</Text><Text style={styles.careSectionTitle}>Upcoming tasks</Text></View><Text style={styles.careCount}>{reminders.filter((reminder) => !reminder.completed).length}</Text></View>
       {reminders.length ? reminders.map((reminder) => (
         <View key={reminder.id} style={[styles.careReminderCard, reminder.completed && styles.careReminderCompleted]}>
-          <View style={styles.careReminderCardIcon}><Text style={styles.careReminderCardEmoji}>◷</Text></View>
+          <View style={styles.careReminderCardIcon}><Ionicons name="calendar-outline" size={20} color="#7042a6" /></View>
           <View style={styles.careReminderCardContent}>
             <View style={styles.careLogHeading}>
               <Text style={styles.cardTitle}>{reminder.kind}</Text>
@@ -2096,8 +2214,6 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   careReminderIcon: { backgroundColor: "#f0e9ff" },
-  careFormEmoji: { color: palette.green, fontSize: 21, fontWeight: "800" },
-  careReminderEmoji: { color: "#7042a6" },
   careFormHeadingCopy: { flex: 1 },
   careFormTitle: { color: palette.text, fontSize: 17, fontWeight: "800" },
   careFormSubtitle: { color: palette.muted, fontSize: 12, marginTop: 3 },
@@ -2234,4 +2350,57 @@ const styles = StyleSheet.create({
   },
   resultTitle: { color: palette.text, fontSize: 20, fontWeight: "800", marginBottom: 8 },
   disclaimer: { color: palette.muted, fontSize: 11, lineHeight: 17, marginTop: 14 },
+  diagnosisModalBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(20, 35, 25, 0.48)",
+  },
+  diagnosisModal: {
+    maxHeight: "86%",
+    backgroundColor: palette.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 20,
+  },
+  diagnosisModalHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  diagnosisModalHeadingCopy: { flex: 1, paddingRight: 12 },
+  diagnosisModalTitle: { color: palette.text, fontSize: 21, fontWeight: "800", marginTop: 4 },
+  diagnosisModalClose: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 19,
+    backgroundColor: palette.greenLight,
+  },
+  diagnosisModalContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 30 },
+  diagnosisConfidence: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 14,
+    marginTop: 8,
+    borderRadius: 12,
+    backgroundColor: "#eff8f0",
+  },
+  diagnosisConfidenceLabel: { color: palette.text, fontWeight: "700" },
+  diagnosisConfidenceValue: { color: palette.green, fontSize: 18, fontWeight: "800" },
+  diagnosisPredictionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  diagnosisPredictionName: { flex: 1, color: palette.text, fontSize: 13 },
+  diagnosisPredictionConfidence: { color: palette.green, fontWeight: "800" },
 });

@@ -24,6 +24,7 @@ export type Plant = {
   started_at?: string;
   location?: string;
   notes?: string;
+  image_path?: string | null;
   status: string;
 };
 
@@ -31,6 +32,7 @@ export type Diagnosis = {
   id: string;
   status: string;
   canonical_class_id?: string | null;
+  tracked_plant_id?: string | null;
   plant_id?: string | null;
   disease_id?: string | null;
   registry_version?: string;
