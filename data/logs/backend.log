@@ -7289,3 +7289,18 @@ Traceback (most recent call last):
   File "C:\Users\lvm20\Đồ Án\Verdia\app\main.py", line 294, in owned
     raise HTTPException(404, "Resource not found")
 fastapi.exceptions.HTTPException: 404: Resource not found
+2026-12-18 08:10:49,555 INFO smart-plant-care shutdown_started
+2026-12-18 08:10:51,821 INFO smart-plant-care startup_started app_env=development
+2026-12-18 08:10:51,823 INFO smart-plant-care.storage supabase_storage_check_started bucket=plant-care-private endpoint_host=oaertjvhwbabdyvswghm.storage.supabase.co region=ap-southeast-1
+2026-12-18 08:10:52,866 INFO smart-plant-care.storage supabase_storage_check_succeeded bucket=plant-care-private endpoint_host=oaertjvhwbabdyvswghm.storage.supabase.co
+2026-12-18 08:10:52,867 INFO smart-plant-care startup_step_started step=database
+2026-12-18 08:10:52,867 INFO smart-plant-care.storage database_initialization_started backend=supabase_postgres
+2026-12-18 08:10:52,867 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 08:10:53,410 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 08:10:57,071 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=4203.63
+2026-12-18 08:10:57,074 INFO smart-plant-care.storage database_initialization_succeeded backend=supabase_postgres
+2026-12-18 08:10:57,075 INFO smart-plant-care startup_step_succeeded step=database backend=supabase_postgres
+2026-12-18 08:10:57,077 INFO smart-plant-care startup_step_started step=model
+2026-12-18 08:10:57,080 INFO smart-plant-care.diagnosis model_load_started torchscript_exists=True state_dict_exists=True labels_exists=True metadata_exists=True
+2026-12-18 08:11:01,924 INFO smart-plant-care.diagnosis model_load_succeeded source=pytorch_state_dict architecture=efficientnet_b0 version=1.0.0+f2d91fc9e338 class_count=38 image_size=224 threshold=0.851721 checkpoint_bytes=16521198 checkpoint_sha256=f2d91fc9e338947ecebcf0ba6233be263985590b9f14fe0f9cec5be43092ea80
+2026-12-18 08:11:01,925 INFO smart-plant-care startup_succeeded database=supabase_postgres storage=supabase_s3 model=pytorch

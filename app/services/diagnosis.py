@@ -16,23 +16,28 @@ logger = logging.getLogger("smart-plant-care.diagnosis")
 
 
 class DiagnosisService:
-    """Nạp model đã train và biến ảnh người dùng thành kết quả chẩn đoán.
+    """Phụ trách dùng model đã huấn luyện để xem ảnh lá mới.
 
-    Nói ngắn gọn: load() chuẩn bị model một lần khi backend khởi động;
-    predict() xử lý ảnh mới; explain() tạo heatmap giải thích; info() cung cấp
-    thông tin model và analytics() tổng hợp các dự đoán trong bộ nhớ.
+    Luồng dễ hình dung:
+    1. load() mở model và các tờ hướng dẫn đi kèm khi backend khởi động.
+    2. predict() đổi ảnh thành dạng model hiểu, lấy điểm cho từng lớp,
+       rồi quyết định trả chẩn đoán hay "chưa chắc".
+    3. explain() tạo ảnh phủ màu để minh họa vùng ảnh có ảnh hưởng tới kết quả.
+    4. info()/analytics() cung cấp thông tin model và thống kê runtime.
     """
 
     def __init__(self) -> None:
-        # Các giá trị mặc định giúp service khởi tạo được trước khi thử nạp model.
-        # API thật vẫn yêu cầu model sẵn sàng trước khi cho phép chẩn đoán.
+        # Các biến bắt đầu ở trạng thái "chưa nạp". Backend gọi load() sau.
         self.model_status = "fallback"
         self._model = None
         self._transform = None
         self._cam_layer_name: str | None = None
         self._input_size = 224
+        # Nếu file threshold có mặt, load() sẽ thay ngưỡng mặc định này.
         self._confidence_threshold = 0.60
+        # Chỉ dùng cho thống kê runtime trong tiến trình hiện tại.
         self._predictions: list[dict[str, Any]] = []
+        # Nhãn dự phòng; khi model hoạt động sẽ được thay bằng danh sách 38 nhãn.
         self._labels = ["healthy", "apple_scab", "tomato_early_blight", "potato_late_blight"]
         self._class_registry: dict[str, dict[str, str]] = {}
         self._registry_version = "unavailable"
@@ -41,7 +46,15 @@ class DiagnosisService:
         self._checkpoint_sha256: str | None = None
 
     def load(self) -> None:
-        """Đọc checkpoint, nhãn, metadata và cấu hình xử lý ảnh."""
+        """Nạp model và mọi thông tin cần để giải nghĩa đầu ra của model.
+
+        Các file đi cùng checkpoint có vai trò khác nhau:
+        - .pth: các trọng số PyTorch đã học;
+        - .pt: bản TorchScript có thể chạy trực tiếp nếu không có .pth;
+        - .labels.txt: thứ tự tên lớp ứng với các điểm đầu ra;
+        - .metadata.json: kiến trúc, kích thước ảnh, phiên bản và checksum;
+        - .threshold.json: mốc dưới đó kết quả được coi là chưa chắc.
+        """
         checkpoint = Path(__file__).parents[2] / "models" / "plant_health.pt"
         state_checkpoint = checkpoint.with_suffix(".pth")
         labels_file = checkpoint.with_suffix(".labels.txt")
@@ -51,14 +64,15 @@ class DiagnosisService:
         self._checkpoint_sha256 = None
         metadata: dict[str, Any] = {}
         logger.info("model_load_started torchscript_exists=%s state_dict_exists=%s labels_exists=%s metadata_exists=%s", checkpoint.exists(), state_checkpoint.exists(), labels_file.exists(), metadata_file.exists())
-        # Thứ tự trong labels phải trùng thứ tự 38 đầu ra của model.
+        # Model trả ra danh sách điểm theo index, không tự trả tên bệnh.
+        # File này cho biết index 0, 1, 2... tương ứng với tên lớp nào.
         if labels_file.exists():
             self._labels = [line.strip() for line in labels_file.read_text().splitlines() if line.strip()]
         if metadata_file.exists():
             import json
             metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
-        # Ngưỡng được tạo từ validation lúc đánh giá. Dự đoán thấp hơn ngưỡng
-        # sẽ được đánh dấu chưa chắc thay vì khẳng định một bệnh.
+        # Threshold giống như vạch "đủ chắc chưa?". Nó được hiệu chỉnh trên
+        # validation, không phải một loại bệnh hay nhãn mà model học.
         threshold_file = checkpoint.with_suffix(".threshold.json")
         if threshold_file.exists():
             threshold_config = json.loads(threshold_file.read_text(encoding="utf-8"))
@@ -79,16 +93,16 @@ class DiagnosisService:
             active_taxonomy = taxonomy()
             self._registry_version = active_taxonomy["registry_version"]
             self._class_registry = active_taxonomy["class_by_label"]
-            # Kiểm tra registry để tránh trường hợp index đầu ra được gán
-            # sang tên cây/bệnh khác với lúc model được train.
+            # Registry là danh sách chuẩn của ứng dụng. Phải khớp từng vị trí
+            # với file labels, nếu không điểm của model sẽ mang tên bệnh sai.
             if self._labels != [row["model_label"] for row in active_taxonomy["classes"]]:
                 raise ValueError("Model class order does not match the active canonical class registry")
 
             if state_checkpoint.exists():
                 from torchvision import models
 
-                # Backend dựng lại đúng kiến trúc và kích thước lớp cuối,
-                # rồi nạp các trọng số đã học từ file .pth.
+                # .pth chỉ chứa trọng số, nên phải dựng đúng kiểu mạng và lớp cuối
+                # trước, sau đó mới đặt lại các con số đã học vào mạng.
                 architecture = metadata.get("architecture", "efficientnet_b0")
                 constructors = {
                     "efficientnet_b0": models.efficientnet_b0,
@@ -109,12 +123,14 @@ class DiagnosisService:
                 self._cam_layer_name = metadata.get("gradcam_layer")
                 self.model_status = "pytorch"
             else:
-                # Nếu không có state_dict thì dùng bản TorchScript .pt đã xuất.
+                # Nếu không có .pth, .pt đã đóng gói sẵn cấu trúc và phép tính
+                # để có thể gọi model trực tiếp.
                 self._model = torch.jit.load(str(checkpoint), map_location="cpu").eval()
                 self.model_status = "torchscript"
             self._model.eval()
             self._input_size = int(metadata.get("image_size", 224))
-            # Ảnh suy luận phải resize và chuẩn hóa giống lúc huấn luyện.
+            # Dùng đúng kích thước và cách đổi màu như lúc train.
+            # Nếu xử lý ảnh khác, model sẽ nhận dữ liệu theo một "thang đo" lạ.
             self._transform = transforms.Compose(
                 [
                     transforms.Resize((self._input_size, self._input_size)),
@@ -126,7 +142,8 @@ class DiagnosisService:
             actual_path = state_checkpoint if state_checkpoint.exists() else checkpoint
             fingerprint = hashlib.sha256(actual_path.read_bytes()).hexdigest()
             expected_fingerprint = metadata.get("checkpoint_sha256")
-            # Hash giúp phát hiện checkpoint bị thay đổi hoặc không khớp metadata.
+            # Hash giống dấu vân tay của file: nếu trọng số không giống file
+            # mà metadata mô tả, không coi checkpoint đó là bản hợp lệ.
             if expected_fingerprint and str(expected_fingerprint).lower() != fingerprint.lower():
                 raise ValueError("Checkpoint SHA-256 does not match its model metadata")
             checkpoint_stat = actual_path.stat()
@@ -143,8 +160,11 @@ class DiagnosisService:
             logger.exception("model_load_failed exception_type=%s", type(exc).__name__)
 
     def info(self) -> dict[str, Any]:
-        """Non-secret model and runtime diagnostics for the model info endpoint."""
-        # Chỉ công bố metric nếu chúng được tính bằng đúng checkpoint hiện đang nạp.
+        """Trả thông tin model, trạng thái nạp và metric đánh giá đã lưu.
+
+        Không tính lại accuracy ở đây. Chỉ trả metric nếu checksum của báo cáo
+        trùng checkpoint hiện tại, để tránh hiển thị điểm của model cũ.
+        """
         root = Path(__file__).parents[2]
         checkpoint = root / "models" / "plant_health.pt"
         metadata_path = checkpoint.with_suffix(".metadata.json")
@@ -231,7 +251,18 @@ class DiagnosisService:
         }.get(crop, crop)
 
     def predict(self, image: Image.Image, request_id: str = "-", expected_species: str | None = None) -> dict[str, Any]:
-        """Phân loại một ảnh và đóng gói kết quả theo cấu trúc API."""
+        """Dự đoán bệnh từ một ảnh và tạo kết quả cho API.
+
+        Args:
+            image: Ảnh lá đã được API kiểm tra và giải mã.
+            request_id: Mã để tìm log của đúng request nếu cần dò lỗi.
+            expected_species: Loài cây người dùng chọn; nếu bỏ trống, model
+                tự chọn trong tất cả loài nó biết.
+
+        Kết quả là lớp có điểm cao nhất cùng confidence, vài lớp đứng sau,
+        trạng thái healthy/diagnosed/uncertain/unsupported_crop và hướng dẫn.
+        Confidence là điểm model nghiêng về lớp đó, không phải lời cam kết chắc chắn.
+        """
         started = time.perf_counter()
         original_mode = image.mode
         logger.info("diagnosis_inference_started request_id=%s width=%s height=%s source_mode=%s model_status=%s threshold=%.6f", request_id, image.width, image.height, original_mode, self.model_status, self._confidence_threshold)
@@ -242,12 +273,15 @@ class DiagnosisService:
         if self._model is not None and self._transform is not None:
             import torch
 
-            # Nếu người dùng đã chọn loài cây, tìm các lớp thuộc loài đó.
-            # Model vẫn tính điểm cho toàn bộ lớp để có thể phát hiện bất đồng.
+            # Nếu người dùng chọn cây, chuẩn hóa tên rồi tìm các lớp bệnh của cây đó.
+            # Model vẫn chấm mọi lớp: nhờ vậy ta phát hiện được trường hợp ảnh
+            # có vẻ thuộc loài khác với loài người dùng đã chọn.
             expected_crop = self._normalize_crop(expected_species) if expected_species else None
             crop_indices = [i for i, candidate in enumerate(self._labels)
                             if self._normalize_crop(self._split_label(candidate)[0]) == expected_crop] if expected_crop else []
             if expected_crop and not crop_indices:
+                # Model registry không có lớp nào cho loài được chọn;
+                # trả unsupported thay vì đoán một bệnh thuộc cây khác.
                 logger.info("diagnosis_predict_completed request_id=%s expected_species=%s status=unsupported_crop duration_ms=%.2f", request_id, expected_species, (time.perf_counter() - started) * 1000)
                 return {
                     "diagnosis": "unsupported_crop", "canonical_class_id": None,
@@ -267,12 +301,16 @@ class DiagnosisService:
                 }
 
             try:
-                # Tiền xử lý nhất quán với train rồi thêm chiều batch (1 ảnh).
+                # Một ảnh được đổi RGB, resize/chuẩn hóa rồi thêm chiều batch.
+                # Batch ở đây có đúng 1 ảnh, dù model dùng cùng giao diện
+                # tính toán như lúc train theo nhóm.
                 rgb_image = image.convert("RGB")
                 tensor = self._transform(rgb_image).unsqueeze(0)
                 with torch.inference_mode():
-                    # Forward tạo điểm thô; softmax đổi chúng thành điểm
-                    # tương đối để xếp hạng lớp. Đây không phải bảo đảm chắc chắn.
+                    # Model tạo một điểm cho mỗi bệnh/loài (logits).
+                    # Softmax đổi điểm thành các giá trị cộng lại bằng 1 để
+                    # xếp hạng dễ đọc; đây vẫn chỉ là mức độ model nghiêng về,
+                    # không có nghĩa confidence 90% chắc chắn đúng 9/10 lần.
                     logits = self._model(tensor)
                     probabilities = torch.softmax(logits, dim=1)[0]
                 if not torch.isfinite(probabilities).all():
@@ -285,24 +323,26 @@ class DiagnosisService:
             global_plant, _ = self._split_label(global_label)
             crop_mismatch = False
             if expected_crop:
-                # Với loài đã chọn, lấy top-3 trong riêng loài đó; vẫn giữ
-                # kết quả toàn cục để kiểm tra model có bất đồng về loài không.
+                # Nếu có chọn cây, top-3 hiển thị là ba bệnh điểm cao nhất
+                # trong cây đó. crop_mismatch ghi lại nếu lớp cao nhất toàn cục
+                # thuộc về một cây khác.
                 crop_mismatch = self._normalize_crop(global_plant) != expected_crop
                 ranked = sorted(crop_indices, key=lambda i: float(probabilities[i]), reverse=True)[:3]
                 top_indices = torch.tensor(ranked, dtype=torch.long)
                 top_values = probabilities[top_indices]
                 index = ranked[0]
             else:
-                # Không giới hạn loài: lấy ba lớp có xác suất cao nhất toàn bộ registry.
+                # Nếu không chọn cây, xếp hạng mọi lớp và lấy ba lớp đầu.
                 top_values, top_indices = torch.topk(probabilities, k=min(3, len(probabilities)))
                 index = int(top_indices[0])
             label = self._labels[index] if index < len(self._labels) else f"class_{index}"
             confidence = float(probabilities[index])
             recommendation = "Follow the crop-specific treatment guidance and consult an agronomist for severe symptoms."
         else:
-            # Đây là nhánh dự phòng nội bộ khi model chưa được nạp.
-            # Endpoint chẩn đoán chính gọi require_model() trước nên không nên
-            # dùng giá trị này như một dự đoán thật.
+            # Nhánh an toàn khi gọi service trực tiếp mà model chưa sẵn sàng.
+            # "healthy" ở đây chỉ là giá trị dự phòng để tạo cấu trúc nội bộ,
+            # KHÔNG phải model đã xem ảnh và kết luận lá khỏe. API kiểm tra
+            # require_model() trước nên không trả nhánh này như chẩn đoán thật.
             label = "healthy"
             confidence = 0.5
             recommendation = "No trained checkpoint is loaded. Run scripts/train.py before using this result."
@@ -311,8 +351,9 @@ class DiagnosisService:
         self._predictions.append(record)
         plant_name, disease_name = self._split_label(label)
         disease_key = disease_name.lower()
-        # Bảng dưới đây chỉ tạo câu chữ hướng dẫn để hiển thị sau dự đoán;
-        # nó không tham gia vào việc mạng chọn lớp bệnh.
+        # Model vừa chọn tên lớp. Bảng này chỉ đổi một số tên bệnh thành câu
+        # giải thích/khuyến nghị dễ đọc; những câu này không được model học
+        # và không ảnh hưởng tới điểm dự đoán.
         disease_info = {
             "bacterial": {
                 "name_vi": "Bệnh đốm vi khuẩn",
@@ -378,9 +419,11 @@ class DiagnosisService:
             "bell pepper": "bell pepper",
             "corn (maize)": "corn",
         }.get(normalized_plant, normalized_plant)
-        # Chuyển kết quả thành trạng thái dễ dùng ở giao diện:
-        # cây không hỗ trợ, sai khác với loài đã chọn, confidence thấp,
-        # lá khỏe, hoặc đã nhận diện bệnh.
+        # Quy tắc gắn trạng thái theo thứ tự:
+        # 1. Cây không nằm trong danh sách hỗ trợ -> unsupported_crop.
+        # 2. Model cho rằng ảnh là cây khác với cây đã chọn -> uncertain.
+        # 3. Điểm cao nhất dưới threshold -> uncertain.
+        # 4. Lớp là healthy -> healthy; còn lại -> diagnosed.
         if expected_species and self._normalize_crop(expected_species) not in {crop.lower() for crop in supported_crops}:
             status = "unsupported_crop"
         elif normalized_plant not in {crop.lower() for crop in supported_crops}:
@@ -395,8 +438,8 @@ class DiagnosisService:
             status = "diagnosed"
         disease_code = "healthy" if status == "healthy" else label.lower().replace("___", "_").replace(" ", "_")
         if self._model is not None:
-            # Gắn tên lớp đứng đầu và hai lựa chọn tiếp theo kèm ID registry,
-            # để giao diện có thể hiển thị các khả năng thay thế.
+            # Mỗi lựa chọn top-3 gồm tên lớp, điểm và ID chuẩn để giao diện
+            # có thể hiển thị các đáp án gần nhất và liên kết tới danh mục bệnh.
             top_predictions = [
                 {
                     "class": self._labels[int(class_index)] if int(class_index) < len(self._labels) else f"class_{int(class_index)}",
@@ -409,8 +452,9 @@ class DiagnosisService:
             ]
         else:
             top_predictions = [{"class": label, "confidence": round(confidence, 4)}]
-        # Tạo bản đồ màu cho biết vùng ảnh nào tác động đến dự đoán.
-        # Nếu model bất đồng về loài thì không hiển thị heatmap dễ gây hiểu nhầm.
+        # Heatmap chỉ là hình minh họa vùng ảnh có ảnh hưởng đến lớp đã chọn,
+        # không phải bằng chứng y khoa. Nếu loài cây bị bất đồng thì bỏ qua
+        # để tránh tô vùng theo một lớp có thể không thuộc cây trong ảnh.
         explainability = self.explain(image, index) if self._model is not None and not crop_mismatch else {
             "available": False,
             "message": "A model disagreement makes a crop-specific heatmap misleading." if self._model is not None else "A trained checkpoint is required for explainability.",
@@ -422,8 +466,8 @@ class DiagnosisService:
         } if status != "unsupported_crop" else None
         uncertain = status in {"uncertain", "unknown_disease"}
         display_plant = expected_species if expected_species and status != "unsupported_crop" else plant_name
-        # Trạng thái uncertain không được trả như một kết luận bệnh chắc chắn;
-        # response vẫn kèm confidence/top predictions để người dùng tham khảo.
+        # Ghép các phần thành JSON trả cho frontend. Với uncertain, không gán
+        # mã bệnh chuẩn vì model chưa đủ căn cứ để khẳng định một bệnh cụ thể.
         response = {
             "diagnosis": "uncertain" if uncertain else label,
             "canonical_class_id": self._class_registry.get(label, {}).get("canonical_class_id") if not uncertain and status != "unsupported_crop" else None,
@@ -471,7 +515,12 @@ class DiagnosisService:
         return response
 
     def require_model(self) -> None:
-        """Chặn chẩn đoán nếu checkpoint thiếu, lỗi hoặc đã bị thay sau khi load."""
+        """Đảm bảo model đang dùng đúng checkpoint đã nạp lúc khởi động.
+
+        Kiểm tra file còn tồn tại và kích thước/thời điểm sửa chưa đổi. Nếu
+        thay checkpoint giữa lúc backend đang chạy, yêu cầu khởi động lại để
+        tránh dùng model trong bộ nhớ nhưng báo phiên bản file mới.
+        """
         if self._model is None or self._transform is None:
             raise RuntimeError("A trained model checkpoint is not available. Deploy models/plant_health.pt before enabling diagnosis.")
         if self._checkpoint_path is None or self._checkpoint_signature is None:
@@ -484,12 +533,17 @@ class DiagnosisService:
             raise RuntimeError("The model checkpoint changed after startup; restart the backend to load the latest model")
 
     def explain(self, image: Image.Image, target: int) -> dict[str, Any]:
-        """Create Grad-CAM when a hookable PyTorch checkpoint is available."""
+        """Tạo ảnh phủ màu giải thích vùng nào ảnh hưởng tới một lớp dự đoán.
+
+        target là vị trí lớp model vừa chọn. Heatmap giúp nhìn vùng model chú ý,
+        nhưng không chứng minh model đã hiểu đúng bệnh.
+        """
         import torch
 
         if self._cam_layer_name:
-            # Grad-CAM xem đặc trưng và gradient ở một tầng cuối của mạng,
-            # sau đó tô nóng vùng ảnh có ảnh hưởng lớn đến lớp target.
+            # Grad-CAM lấy bản đồ đặc trưng ở một tầng gần cuối mạng và xem
+            # khi tăng/giảm đặc trưng đó thì điểm của lớp target thay đổi ra sao.
+            # Vùng đóng góp nhiều được tô màu nóng rồi phủ lên ảnh gốc.
             layers = dict(self._model.named_modules())
             layer = layers.get(self._cam_layer_name)
             if layer is not None:
@@ -532,8 +586,8 @@ class DiagnosisService:
                     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
                     return {"available": True, "method": "grad-cam", "heatmap": f"data:image/png;base64,{encoded}"}
 
-        # Nếu không lấy được tầng Grad-CAM, dùng gradient theo pixel làm
-        # phương án thay thế để tạo heatmap gần đúng.
+        # Nếu không có tầng phù hợp cho Grad-CAM, tính gradient trực tiếp theo
+        # pixel: pixel nào làm điểm target nhạy hơn sẽ sáng hơn trên heatmap.
         tensor = self._transform(image).unsqueeze(0).requires_grad_(True)
         self._model.zero_grad()
         logits = self._model(tensor)
@@ -555,7 +609,11 @@ class DiagnosisService:
 
     @staticmethod
     def _split_label(label: str) -> tuple[str, str]:
-        """Tách nhãn kỹ thuật dạng 'Cây___Bệnh' thành tên cây và tên bệnh."""
+        """Tách tên kỹ thuật của lớp thành (tên cây, tên bệnh).
+
+        Ví dụ "Tomato___Early_blight" trở thành ("Tomato", "Early blight")
+        để dễ trình bày trong response.
+        """
         if "___" in label:
             plant, disease = label.split("___", 1)
             crop = {
@@ -593,8 +651,9 @@ class DiagnosisService:
         return "Unknown", label.replace("_", " ").title()
 
     def analytics(self) -> dict[str, Any]:
-        # Đây là thống kê các lần gọi predict trong bộ nhớ tiến trình hiện tại,
-        # không phải số liệu huấn luyện hay toàn bộ lịch sử trong database.
+        # Đếm những lần predict service này đã xử lý kể từ khi backend bật.
+        # Dữ liệu chỉ nằm trong RAM: restart sẽ xóa; đây không phải lịch sử
+        # bền vững trong database và cũng không phải metric train/test.
         total = len(self._predictions)
         distribution = Counter(item["label"] for item in self._predictions)
         average = (
