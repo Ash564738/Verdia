@@ -16,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def configure_logging(log_path: Path, level: str) -> None:
+    """Ghi tiến trình huấn luyện ra màn hình và một file log."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=getattr(logging, level.upper(), logging.INFO),
@@ -26,6 +27,7 @@ def configure_logging(log_path: Path, level: str) -> None:
 
 
 def verify_manifest_checksum(manifest: Path) -> None:
+    """Nếu manifest có checksum đã lưu, kiểm tra để tránh train nhầm dữ liệu bị sửa."""
     checksum_file = PROJECT_ROOT / "data" / "manifests" / "SHA256SUMS.json"
     if not checksum_file.is_file():
         return
@@ -43,6 +45,8 @@ def verify_manifest_checksum(manifest: Path) -> None:
 
 
 def make_model(torch, models, nn, architecture: str, class_count: int, pretrained: bool):
+    # Tạo mạng có sẵn (nếu pretrained=True), rồi thay lớp phân loại cuối
+    # để số đầu ra khớp với số lớp bệnh/khỏe của bộ dữ liệu.
     weights_name = {
         "efficientnet_b0": "EfficientNet_B0_Weights",
         "mobilenet_v3_small": "MobileNet_V3_Small_Weights",
@@ -60,6 +64,7 @@ def make_model(torch, models, nn, architecture: str, class_count: int, pretraine
 
 
 def manifest_dataset(row: dict[str, str]) -> str:
+    """Chuẩn hóa thông tin nguồn ảnh và từ chối manifest khai báo không nhất quán."""
     source = row.get("source") or ""
     dataset = row.get("dataset") or ""
     source_family = "PlantVillage" if source.startswith("PlantVillage") else "PlantDoc" if source.startswith("PlantDoc") else None
@@ -81,6 +86,8 @@ def capped_rows_by_class_and_source(
     split: str,
     max_per_class: int,
 ) -> list[dict[str, str]]:
+    # Chỉ dùng khi cần chạy thử nhanh: giới hạn số ảnh nhưng vẫn giữ mẫu
+    # từ từng nguồn dataset, để không vô tình bỏ hết PlantDoc hoặc PlantVillage.
     selected: list[dict[str, str]] = []
     for label in classes:
         rows_by_source: dict[str, list[dict[str, str]]] = defaultdict(list)
@@ -94,6 +101,11 @@ def capped_rows_by_class_and_source(
 
 
 def train(manifest: Path, output: Path, epochs: int, batch_size: int, architecture: str, image_size: int, freeze_epochs: int, log_interval: int, log_file: Path, log_level: str, max_per_class: int, resume: bool, class_weighting: str, patience: int, selection_metric: str) -> None:
+    """Đọc manifest, huấn luyện bộ phân loại ảnh và lưu checkpoint tốt nhất.
+
+    Tóm tắt: kiểm tra dữ liệu -> tạo Dataset/DataLoader -> tạo hoặc khôi phục
+    model -> học qua các epoch -> chọn checkpoint bằng chỉ số validation.
+    """
     configure_logging(log_file, log_level)
     logger = logging.getLogger("smart-plant-care.training")
     try:
@@ -112,13 +124,16 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         raise SystemExit("max-per-class cannot be negative")
     if patience < 1:
         raise SystemExit("patience must be at least 1")
+    # Ghi lại dấu vân tay của manifest và cố định seed giúp lần chạy sau
+    # có thể lặp lại gần giống nhau (trong giới hạn phần cứng/thư viện).
     verify_manifest_checksum(manifest)
     manifest_digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
     random.seed(42)
     torch.manual_seed(42)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(42)
-    # Test rows are discarded before class-map construction or image loading.
+    # Không đọc ảnh test trong lúc train hoặc chọn checkpoint. Chỉ giữ train
+    # để cập nhật trọng số và validation để đo/so sánh các phiên bản model.
     rows = [row for row in csv.DictReader(manifest.open(encoding="utf-8", newline="")) if row["split"] in {"train", "validation"}]
     plantvillage_train_labels = {
         row.get("canonical_label") or row["label"]
@@ -132,6 +147,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     }
     if not plantvillage_train_labels or not plantvillage_validation_labels:
         raise SystemExit("Training requires PlantVillage train and validation rows; PlantDoc cannot be the primary dataset")
+    # Nhãn phải có chỉ số liền mạch 0..N-1, và thứ tự phải trùng registry.
+    # Nếu thứ tự sai, đầu ra số 0 của mạng có thể bị hiểu thành bệnh khác.
     class_by_index: dict[int, str] = {}
     for row in rows:
         label = row.get("canonical_label") or row.get("label")
@@ -160,14 +177,19 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     training_data_digest = hashlib.sha256("\n".join(training_sample_ids).encode("utf-8")).hexdigest()
 
     class PlantDataset(Dataset):
+        """Đọc từng ảnh theo manifest và áp dụng cùng kiểu tiền xử lý."""
+
         def __init__(self, split: str):
             self.rows = [row for row in rows if row["split"] == split]
             if max_per_class:
                 self.rows = capped_rows_by_class_and_source(self.rows, classes, split, max_per_class)
             self.transform = transforms.Compose([
                 transforms.Resize((image_size, image_size)),
+                # Biến đổi ngẫu nhiên chỉ dùng cho train để mô hình gặp
+                # nhiều góc nhìn/màu sắc; validation giữ nguyên để so sánh công bằng.
                 *([transforms.RandomHorizontalFlip(), transforms.RandomRotation(15), transforms.ColorJitter(0.15, 0.15, 0.12)] if split == "train" else []),
                 transforms.ToTensor(),
+                # Chuẩn hóa pixel theo cùng thang đo mà trọng số ImageNet mong đợi.
                 transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
             ])
 
@@ -181,6 +203,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                 image_path = PROJECT_ROOT / image_path
             with Image.open(image_path) as image:
                 label = row.get("canonical_label") or row["label"]
+                # Trả về ảnh đã biến đổi, chỉ số lớp chuẩn và nguồn dataset.
+                # Nguồn được giữ lại để tính riêng kết quả PlantDoc/PlantVillage.
                 return self.transform(image.convert("RGB")), class_to_index[label], row.get("source", "PlantVillage-color")
 
     datasets = {split: PlantDataset(split) for split in ("train", "validation")}
@@ -190,10 +214,13 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         raise SystemExit("validation_plantdoc_macro_f1 requires PlantDoc validation rows; use prepare_domain_adaptation_data.py first")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     loaders = {
+        # Train xáo trộn thứ tự ảnh; validation không xáo trộn vì chỉ đo kết quả.
         "train": DataLoader(datasets["train"], batch_size=batch_size, shuffle=True, num_workers=0, pin_memory=device.type == "cuda"),
         "validation": DataLoader(datasets["validation"], batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=device.type == "cuda"),
     }
     if resume:
+        # Khi tiếp tục, bảo đảm kiến trúc, nhãn, kích thước ảnh và cách chọn
+        # model giống lần trước; nếu không, trọng số cũ có thể không còn phù hợp.
         state_path = output.with_suffix(".pth")
         metadata_path = output.with_suffix(".metadata.json")
         if not state_path.is_file() or not metadata_path.is_file():
@@ -220,6 +247,7 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         start_epoch = 0
         best_f1 = -1.0
         history: list[dict[str, Any]] = []
+        # Transfer learning: bắt đầu từ trọng số đã học đặc trưng ảnh phổ biến.
         model = make_model(torch, models, nn, architecture, len(classes), pretrained=True)
     model = model.to(device)
     logger.info("training_started architecture=%s epochs=%s freeze_epochs=%s batch_size=%s image_size=%s device=%s cuda_available=%s torch=%s torchvision=%s cpu_threads=%s classes=%s train_images=%s validation_images=%s manifest=%s", architecture, epochs, freeze_epochs, batch_size, image_size, device, torch.cuda.is_available(), torch.__version__, __import__("torchvision").__version__, torch.get_num_threads(), len(classes), len(datasets["train"]), len(datasets["validation"]), manifest.resolve())
@@ -232,6 +260,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     else:
         feature_parameters = list(model.layer1.parameters()) + list(model.layer2.parameters()) + list(model.layer3.parameters()) + list(model.layer4.parameters())
         head_parameters = list(model.fc.parameters())
+    # Đầu tiên có thể đóng băng phần trích xuất đặc trưng và chỉ học lớp cuối.
+    # Sau freeze_epochs, mở toàn bộ mạng để tinh chỉnh cả đặc trưng lẫn bộ phân loại.
     backbone_frozen = start_epoch < freeze_epochs
     for parameter in feature_parameters:
         parameter.requires_grad = not backbone_frozen
@@ -243,6 +273,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     if any(count == 0 for count in train_counts):
         raise SystemExit("Every mapped class must have at least one training image")
     if class_weighting == "sqrt_inverse":
+        # Lớp ít ảnh nhận trọng số lớn hơn một chút, nhưng dùng căn bậc hai
+        # để mức ưu tiên không quá mạnh. Label smoothing tránh ép dự đoán tuyệt đối.
         max_count = max(train_counts)
         weights = torch.tensor([(max_count / count) ** 0.5 for count in train_counts], dtype=torch.float32, device=device)
         weights = weights / weights.mean()
@@ -259,12 +291,16 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
     for epoch in range(start_epoch, epochs):
         epoch_started = time.time()
         if epoch == freeze_epochs:
+            # Mở backbone sau giai đoạn warm-up và dùng tốc độ học nhỏ hơn
+            # để không làm hỏng nhanh các đặc trưng đã học trước.
             for parameter in feature_parameters:
                 parameter.requires_grad = True
             optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-4)
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="max", factor=0.5, patience=1, threshold=0.001, min_lr=1e-6)
         record: dict[str, Any] = {"epoch": epoch + 1, "learning_rate": optimizer.param_groups[0]["lr"]}
         for split in ("train", "validation"):
+            # model.train(True) bật chế độ train; validation chạy ở chế độ eval
+            # và không tính gradient nên không cập nhật trọng số.
             model.train(split == "train")
             loss_sum = correct = total = 0
             true_counts = [0] * len(classes)
@@ -280,6 +316,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                 if split == "train":
                     optimizer.zero_grad(set_to_none=True)
                 with torch.set_grad_enabled(split == "train"):
+                    # Forward: tạo điểm cho từng lớp. Loss so các điểm đó với
+                    # nhãn thật; backward + optimizer.step chỉ chạy trên train.
                     logits = model(images)
                     loss = criterion(logits, targets)
                     if split == "train":
@@ -287,6 +325,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                         optimizer.step()
                 predictions = logits.argmax(1)
                 probabilities = logits.softmax(dim=1)
+                # Ghi thêm top-3, ma trận nhầm lẫn và calibration để biết
+                # model sai lớp nào, không chỉ có một con số accuracy chung.
                 top3 = probabilities.topk(min(3, len(classes)), dim=1).indices
                 top3_correct += int((top3 == targets.unsqueeze(1)).any(dim=1).sum())
                 one_hot = torch.nn.functional.one_hot(targets, num_classes=len(classes)).to(probabilities.dtype)
@@ -343,6 +383,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             ) / max(total, 1)
             record[f"{split}_per_class"] = per_class
             record[f"{split}_confusion_matrix"] = confusion
+            # Tính Macro-F1 riêng theo từng nguồn. Đây là cách xem model có
+            # chuyển được từ ảnh PlantVillage sang ảnh PlantDoc hay không.
             for source, pairs in source_predictions.items():
                 present = [i for i, support in enumerate([sum(t == i for t, _ in pairs) for i in range(len(classes))]) if support]
                 source_f1 = []
@@ -356,8 +398,7 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
                 record[f"{split}_{source.lower().replace('-', '_')}_macro_f1"] = sum(source_f1) / len(source_f1) if source_f1 else 0.0
         history.append(record)
         logger.info("epoch_completed metrics=%s", json.dumps(record, ensure_ascii=False))
-        # Preserve completed work if a long CPU run is interrupted before the
-        # requested epoch count completes.
+        # Lưu lịch sử sau mỗi epoch để vẫn còn số liệu nếu lần chạy bị ngắt.
         output.with_suffix(".training.json").write_text(json.dumps({
             "history": history,
             "completed_epochs": len(history),
@@ -372,11 +413,14 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
         if selection_metric not in record:
             raise SystemExit(f"Selection metric {selection_metric!r} is not present in this validation split; available: {[key for key in record if key.startswith('validation_') and key.endswith('_macro_f1')]}")
         val_f1 = float(record[selection_metric])
+        # Scheduler giảm learning rate khi validation không cải thiện.
         scheduler.step(val_f1)
         if val_f1 > best_f1:
             best_f1 = val_f1
             epochs_without_improvement = 0
             model.cpu().eval()
+            # Chỉ lưu khi metric được chọn tốt hơn checkpoint cũ.
+            # .pt dùng inference, .pth lưu state_dict để backend khôi phục model.
             scripted_tmp = output.with_suffix(".pt.tmp")
             state_tmp = output.with_suffix(".pth.tmp")
             torch.jit.script(model).save(str(scripted_tmp))
@@ -398,6 +442,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             except (OSError, KeyError, TypeError, ValueError):
                 canonical_classes = {}
             output.with_suffix(".metadata.json").write_text(json.dumps({
+                # Sidecar mô tả chính xác cách hiểu output và điều kiện tiền xử lý,
+                # đồng thời gắn checkpoint với manifest/dữ liệu đã tạo ra nó.
                 "architecture": architecture, "version": f"1.0.0+{checkpoint_digest[:12]}",
                 "checkpoint_sha256": checkpoint_digest,
                 "manifest_sha256": manifest_digest,
@@ -425,6 +471,7 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
             stopped_early = True
             logger.info("early_stopping_triggered epoch=%s best_validation_macro_f1=%.6f patience=%s", epoch + 1, best_f1, patience)
             break
+    # Báo cáo cuối cho biết run hoàn tất hay dừng sớm, số epoch và hash dữ liệu.
     output.with_suffix(".training.json").write_text(json.dumps({
         "history": history,
         "completed_epochs": len(history),
@@ -445,6 +492,8 @@ def train(manifest: Path, output: Path, epochs: int, batch_size: int, architectu
 
 
 if __name__ == "__main__":
+    # Các giá trị ở đây là mặc định khi chạy scripts/train.py từ dòng lệnh.
+    # Có thể đổi manifest, kiến trúc, epoch, batch size và metric chọn checkpoint.
     parser = argparse.ArgumentParser(description="Train a transfer learning classifier; choose checkpoints on a declared validation macro-F1 metric.")
     parser.add_argument(
         "--manifest",
