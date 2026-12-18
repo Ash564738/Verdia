@@ -21,6 +21,7 @@ SPLIT_URL = f"https://huggingface.co/datasets/mohanty/PlantVillage/resolve/{SPLI
 
 
 def read_official_split(root: Path, split: str) -> list[Path]:
+    """Đọc danh sách train/test chính thức và xác nhận ảnh đều có trên máy."""
     url = SPLIT_URL.format(split=split)
     request = urllib.request.Request(url, headers={"User-Agent": "SmartPlantCareAI/1.0"})
     with urllib.request.urlopen(request, timeout=60) as response:
@@ -33,6 +34,11 @@ def read_official_split(root: Path, split: str) -> list[Path]:
 
 
 def group_id(path: Path, label: str, leaf_map: dict[str, list[str]]) -> tuple[str, bool]:
+    """Tìm ID lá để các ảnh cùng một lá không bị chia sang nhiều tập.
+
+    Giá trị bool cho biết ID lấy được từ leaf-map đáng tin cậy hay phải dùng
+    mã dự phòng rút từ tên file.
+    """
     # Match the dataset publisher's image-identifier -> leaf_id mapping.
     identifier = path.name.split("___")[-1].split("copy")[0]
     for suffix in (".jpg", ".JPG", ".png", ".PNG"):
@@ -48,6 +54,7 @@ def group_id(path: Path, label: str, leaf_map: dict[str, list[str]]) -> tuple[st
 
 
 def main() -> None:
+    """Tạo manifest PlantVillage có train, validation và test tách biệt."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--dataset-root",
@@ -66,6 +73,7 @@ def main() -> None:
     if not 0 < args.validation_fraction < 0.5:
         raise SystemExit("validation-fraction must be between 0 and 0.5")
 
+    # Giữ nguyên test chính thức; validation sẽ được lấy riêng từ official train.
     official_train = read_official_split(args.dataset_root, "train")
     official_test = read_official_split(args.dataset_root, "test")
     leaf_map_path = args.dataset_root / "leaf_grouping" / "leaf-map.json"
@@ -74,6 +82,7 @@ def main() -> None:
     leaf_map = json.loads(leaf_map_path.read_text(encoding="utf-8"))
     audit_path = Path("data/dataset_audit/dataset_audit.json")
     duplicate_train_paths: set[str] = set()
+    # Audit đã có sẽ cung cấp các ảnh trùng chính xác cần loại khỏi train.
     if audit_path.exists():
         audit = json.loads(audit_path.read_text(encoding="utf-8"))
         for group in audit.get("plantvillage_color", {}).get("duplicates", []):
@@ -85,6 +94,7 @@ def main() -> None:
     if not perceptual_manifest.is_file():
         raise SystemExit("Current perceptual-hash audit is required before preparing training data")
     audited_rows = list(csv.DictReader(perceptual_manifest.open(encoding="utf-8", newline="")))
+    # SHA-256 nhận diện ảnh trùng từng byte, kể cả khi bản sao có tên file khác.
     test_hashes = {
         row["sha256"]
         for row in audited_rows
@@ -96,12 +106,11 @@ def main() -> None:
         if row["dataset"] == "PlantVillage-color"
     }
 
-    # Drop any official-train group that also occurs in official test. This
-    # preserves the published test set and prevents the known fallback IDs from
-    # leaking copies across the boundary.
+    # Nếu nhóm ảnh train trùng nhóm ảnh test, bỏ nhóm train để không lộ ảnh test.
     test_group_lookup = {str(path): group_id(path, path.parent.name, leaf_map)[0] for path in official_test}
     test_groups = {(path.parent.name, test_group_lookup[str(path)]) for path in official_test}
-    # Deterministic group-level validation selection within each class.
+    # Tạo validation theo nhóm lá, không bốc từng ảnh độc lập. Hash cố định
+    # giúp lần chạy sau chọn lại cùng nhóm khi dữ liệu không thay đổi.
     by_class: dict[str, dict[str, list[Path]]] = defaultdict(lambda: defaultdict(list))
     group_lookup: dict[str, tuple[str, bool]] = {}
     removed_train_overlap = 0
@@ -133,6 +142,7 @@ def main() -> None:
         target = max(1, round(len(groups) * args.validation_fraction))
         validation_groups.update((class_name, group) for group in ranked[:target])
 
+    # Dùng file mapping đã được rà soát để đổi tên folder nguồn thành nhãn chuẩn.
     mapping_file = Path(__file__).parents[1] / "label_mapping.yaml"
     if not mapping_file.is_file():
         raise SystemExit(f"Reviewed class mapping is required before preparing training data: {mapping_file}")
@@ -157,6 +167,7 @@ def main() -> None:
             continue
         split = "validation" if (path.parent.name, group) in validation_groups else "train"
         mapping = pv_mapping[path.parent.name]
+        # Ghi metadata của ảnh vào manifest; ảnh vẫn nằm ở thư mục dataset gốc.
         rows.append({
             "split": split, "path": path.resolve().as_posix(), "label": path.parent.name,
             "canonical_label": mapping["canonical_label"], "class_index": mapping["class_index"],
@@ -165,6 +176,7 @@ def main() -> None:
             "source": "PlantVillage-color", "source_version": mapping["source_version"],
             "license": "CC BY-SA 3.0 (upstream dataset card)",
         })
+    # Test được đưa vào manifest để evaluator dùng, nhưng train.py sẽ bỏ qua.
     for path in official_test:
         group, matched = group_id(path, path.parent.name, leaf_map)
         mapping = pv_mapping[path.parent.name]
@@ -177,6 +189,7 @@ def main() -> None:
             "license": "CC BY-SA 3.0 (upstream dataset card)",
         })
 
+    # Dừng ngay nếu cùng một nhóm lá lọt vào hai split khác nhau.
     groups_by_split = {
         split: {(r["label"], r["group_id"]) for r in rows if r["split"] == split}
         for split in ("train", "validation", "test")
@@ -187,6 +200,8 @@ def main() -> None:
             raise SystemExit(f"Leaf group leakage detected between {left} and {right}: {len(overlap)} groups")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     manifest = args.output_dir / "manifest.csv"
+    # Ghi một dòng cho mỗi ảnh; script train dùng các cột này để tìm ảnh,
+    # lấy nhãn và biết ảnh thuộc train/validation/test nào.
     with manifest.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=["split", "path", "label", "canonical_label", "class_index", "plant", "disease", "group_id", "group_source", "source", "source_version", "license"])
         writer.writeheader()

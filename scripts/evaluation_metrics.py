@@ -14,6 +14,11 @@ def classification_metrics(
     seed: int = 42,
     macro_label_indices: Sequence[int] | None = None,
 ) -> dict[str, Any]:
+    """Tính các chỉ số đánh giá từ nhãn thật và điểm xác suất của model.
+
+    Mỗi hàng probabilities là điểm model cho mọi lớp của một ảnh; y_true
+    là chỉ số lớp đúng tương ứng.
+    """
     truth = np.asarray(y_true, dtype=np.int64)
     scores = np.asarray(probabilities, dtype=np.float64)
     class_count = len(labels)
@@ -38,8 +43,10 @@ def classification_metrics(
     if np.unique(macro_indices).size != macro_indices.size:
         raise ValueError("macro_label_indices must not contain duplicates")
 
+    # Dự đoán là lớp có điểm cao nhất; confidence là điểm cao nhất đó.
     predictions = scores.argmax(axis=1)
     confidence = scores.max(axis=1)
+    # Ma trận nhầm lẫn: hàng là lớp thật, cột là lớp model đoán.
     confusion = np.bincount(
         truth * class_count + predictions,
         minlength=class_count * class_count,
@@ -47,9 +54,14 @@ def classification_metrics(
     support = confusion.sum(axis=1)
     predicted_count = confusion.sum(axis=0)
     true_positive = np.diag(confusion)
+    # Precision: trong các ảnh bị gọi là lớp này, đúng bao nhiêu.
+    # Recall: trong các ảnh thật sự thuộc lớp này, tìm ra được bao nhiêu.
+    # F1 kết hợp precision và recall thành một điểm cân bằng.
     precision = np.divide(true_positive, predicted_count, out=np.zeros(class_count), where=predicted_count > 0)
     recall = np.divide(true_positive, support, out=np.zeros(class_count), where=support > 0)
     f1 = np.divide(2 * precision * recall, precision + recall, out=np.zeros(class_count), where=(precision + recall) > 0)
+    # ECE so confidence với tỷ lệ đúng trong 15 nhóm điểm; càng thấp thường
+    # nghĩa là mức tự tin gần với độ đúng thực tế hơn.
     bins = np.minimum((confidence * 15).astype(np.int64), 14)
     ece = 0.0
     for bin_index in range(15):
@@ -57,6 +69,7 @@ def classification_metrics(
         if selected.any():
             ece += float(selected.mean()) * abs(float((predictions[selected] == truth[selected]).mean()) - float(confidence[selected].mean()))
     one_hot = np.eye(class_count, dtype=np.float64)[truth]
+    # Top-3 được tính đúng nếu nhãn thật nằm trong ba lớp điểm cao nhất.
     top_k = np.argpartition(scores, -min(3, class_count), axis=1)[:, -min(3, class_count):]
     per_class = {
         labels[index]: {
@@ -68,6 +81,8 @@ def classification_metrics(
         for index in range(class_count)
     }
 
+    # Macro lấy trung bình ngang nhau giữa lớp; weighted tính trọng số theo
+    # số ảnh từng lớp. Cả hai cần thiết khi lớp có số ảnh chênh lệch.
     report: dict[str, Any] = {
         "samples": int(truth.size),
         "accuracy": float((predictions == truth).mean()),
@@ -85,6 +100,8 @@ def classification_metrics(
         "per_class": per_class,
     }
     if bootstrap_samples:
+        # Lấy mẫu lặp có hoàn lại để ước lượng khoảng dao động 95% của accuracy
+        # và Macro-F1, thay vì coi một con số trên tập hữu hạn là tuyệt đối.
         rng = np.random.default_rng(seed)
         accuracy_samples = np.empty(bootstrap_samples, dtype=np.float64)
         macro_f1_samples = np.empty(bootstrap_samples, dtype=np.float64)

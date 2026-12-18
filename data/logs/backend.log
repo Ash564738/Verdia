@@ -7116,3 +7116,176 @@ psycopg.ProgrammingError: the query has 6 placeholders but 7 parameters were pas
 2026-12-17 02:03:04,666 INFO smart-plant-care.storage supabase_image_read_succeeded request_id=- bucket=plant-care-private object_id=5e5d4694-a466-4d9b-92ef-9743b68bf123.jpg bytes=70413
 2026-12-17 02:03:04,667 INFO smart-plant-care http_request_completed request_id=8798aadc-84cd-4d6c-9873-8a95df3cb44a method=GET path=/api/v1/my-plants/4c3b4413-f43b-4a92-8ade-3379325a3d2e/image status=200 duration_ms=1535.89
 2026-12-17 02:13:32,564 INFO smart-plant-care shutdown_started
+2026-12-18 07:45:41,191 INFO smart-plant-care startup_started app_env=development
+2026-12-18 07:45:41,192 INFO smart-plant-care.storage supabase_storage_check_started bucket=plant-care-private endpoint_host=oaertjvhwbabdyvswghm.storage.supabase.co region=ap-southeast-1
+2026-12-18 07:45:43,208 INFO smart-plant-care.storage supabase_storage_check_succeeded bucket=plant-care-private endpoint_host=oaertjvhwbabdyvswghm.storage.supabase.co
+2026-12-18 07:45:43,209 INFO smart-plant-care startup_step_started step=database
+2026-12-18 07:45:43,210 INFO smart-plant-care.storage database_initialization_started backend=supabase_postgres
+2026-12-18 07:45:43,211 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:45:44,542 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:45:49,443 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=6231.65
+2026-12-18 07:45:49,445 INFO smart-plant-care.storage database_initialization_succeeded backend=supabase_postgres
+2026-12-18 07:45:49,446 INFO smart-plant-care startup_step_succeeded step=database backend=supabase_postgres
+2026-12-18 07:45:49,447 INFO smart-plant-care startup_step_started step=model
+2026-12-18 07:45:49,449 INFO smart-plant-care.diagnosis model_load_started torchscript_exists=True state_dict_exists=True labels_exists=True metadata_exists=True
+2026-12-18 07:45:55,966 INFO smart-plant-care.diagnosis model_load_succeeded source=pytorch_state_dict architecture=efficientnet_b0 version=1.0.0+f2d91fc9e338 class_count=38 image_size=224 threshold=0.851721 checkpoint_bytes=16521198 checkpoint_sha256=f2d91fc9e338947ecebcf0ba6233be263985590b9f14fe0f9cec5be43092ea80
+2026-12-18 07:45:55,968 INFO smart-plant-care startup_succeeded database=supabase_postgres storage=supabase_s3 model=pytorch
+2026-12-18 07:46:53,309 INFO smart-plant-care http_request_started request_id=2d34bc32-2ad6-49d1-ac3b-f697219e3e7a method=GET path=/api/v1/auth/me
+2026-12-18 07:46:53,312 INFO smart-plant-care http_request_completed request_id=2d34bc32-2ad6-49d1-ac3b-f697219e3e7a method=GET path=/api/v1/auth/me status=401 duration_ms=2.95
+2026-12-18 07:47:14,764 INFO smart-plant-care http_request_started request_id=dd40cbac-09f6-44cc-a448-5429c9cc9d59 method=POST path=/api/v1/auth/login
+2026-12-18 07:47:14,816 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:15,159 INFO smart-plant-care http_request_started request_id=9a136d32-dd27-4c1e-87d4-5fcd9dbf363a method=POST path=/api/v1/auth/login
+2026-12-18 07:47:15,165 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:15,434 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:15,605 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:15,639 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=823.17
+2026-12-18 07:47:15,751 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:15,823 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=657.79
+2026-12-18 07:47:15,925 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:16,199 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:16,369 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:16,397 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=644.98
+2026-12-18 07:47:16,399 INFO smart-plant-care login_success user_id=08885c6b-a245-4e99-b585-013e9773983a
+2026-12-18 07:47:16,405 INFO smart-plant-care http_request_completed request_id=dd40cbac-09f6-44cc-a448-5429c9cc9d59 method=POST path=/api/v1/auth/login status=200 duration_ms=1641.41
+2026-12-18 07:47:16,574 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=649.00
+2026-12-18 07:47:16,576 INFO smart-plant-care login_success user_id=admin
+2026-12-18 07:47:16,579 INFO smart-plant-care http_request_completed request_id=9a136d32-dd27-4c1e-87d4-5fcd9dbf363a method=POST path=/api/v1/auth/login status=200 duration_ms=1419.91
+2026-12-18 07:47:16,606 INFO smart-plant-care http_request_started request_id=ad201efc-ebb9-4d86-aecc-d2c14ebee075 method=GET path=/api/v1/auth/me
+2026-12-18 07:47:16,609 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:16,683 INFO smart-plant-care http_request_started request_id=ad775b30-23e8-42e9-bb29-1e298bdd1993 method=GET path=/api/v1/auth/me
+2026-12-18 07:47:16,686 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,087 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:17,185 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:17,293 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=684.20
+2026-12-18 07:47:17,298 INFO smart-plant-care http_request_completed request_id=ad201efc-ebb9-4d86-aecc-d2c14ebee075 method=GET path=/api/v1/auth/me status=200 duration_ms=691.9
+2026-12-18 07:47:17,397 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=711.56
+2026-12-18 07:47:17,402 INFO smart-plant-care http_request_completed request_id=ad775b30-23e8-42e9-bb29-1e298bdd1993 method=GET path=/api/v1/auth/me status=200 duration_ms=718.55
+2026-12-18 07:47:17,487 INFO smart-plant-care http_request_started request_id=67bb92a6-3138-4f08-9ba9-2f54ca338140 method=GET path=/api/v1/analytics/dashboard
+2026-12-18 07:47:17,490 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,516 INFO smart-plant-care http_request_started request_id=6e19335b-9589-4ed7-8b54-01f9978209c0 method=GET path=/api/v1/my-plants
+2026-12-18 07:47:17,526 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,553 INFO smart-plant-care http_request_started request_id=4d666ba1-35ac-4074-8b95-e7faad652cd6 method=GET path=/api/v1/catalog/plants
+2026-12-18 07:47:17,556 INFO smart-plant-care http_request_started request_id=b205fa1d-5325-4176-b2ca-2f984e43b020 method=GET path=/api/v1/diagnoses
+2026-12-18 07:47:17,559 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,561 INFO smart-plant-care http_request_completed request_id=4d666ba1-35ac-4074-8b95-e7faad652cd6 method=GET path=/api/v1/catalog/plants status=200 duration_ms=8.04
+2026-12-18 07:47:17,571 INFO smart-plant-care http_request_started request_id=89e9e572-ea35-4ca5-bc05-7e48df7f606e method=GET path=/api/v1/diseases
+2026-12-18 07:47:17,573 INFO smart-plant-care http_request_started request_id=8be5f2fc-3df7-424b-84d7-b1b2aad71002 method=GET path=/api/v1/care-logs
+2026-12-18 07:47:17,576 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,577 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,654 INFO smart-plant-care http_request_started request_id=c3b0c841-0e65-4a10-8926-af6ce5add905 method=GET path=/api/v1/reminders
+2026-12-18 07:47:17,659 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,859 INFO smart-plant-care http_request_started request_id=bf201d34-bbfc-44cc-89a7-bf3133077228 method=GET path=/api/v1/analytics/dashboard
+2026-12-18 07:47:17,863 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,900 INFO smart-plant-care http_request_started request_id=e0bec63d-1e65-437f-b179-2684ba58b47c method=GET path=/api/v1/catalog/plants
+2026-12-18 07:47:17,901 INFO smart-plant-care http_request_started request_id=bfb42597-14a1-4c1a-8160-6ae55ee717e3 method=GET path=/api/v1/my-plants
+2026-12-18 07:47:17,902 INFO smart-plant-care http_request_started request_id=e1fd3e2c-8266-4e2c-ac5b-e1fcd3a6a753 method=GET path=/api/v1/diagnoses
+2026-12-18 07:47:17,907 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,908 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,912 INFO smart-plant-care http_request_completed request_id=e0bec63d-1e65-437f-b179-2684ba58b47c method=GET path=/api/v1/catalog/plants status=200 duration_ms=12.18
+2026-12-18 07:47:17,913 INFO smart-plant-care http_request_started request_id=542122cb-0d48-4ecd-b93b-90516b96587d method=GET path=/api/v1/diseases
+2026-12-18 07:47:17,916 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:17,958 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:17,971 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:17,980 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,038 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,040 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,120 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,131 INFO smart-plant-care http_request_started request_id=263de296-1526-42d6-a599-4d27efb22656 method=GET path=/api/v1/care-logs
+2026-12-18 07:47:18,148 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,168 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=642.39
+2026-12-18 07:47:18,168 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=678.58
+2026-12-18 07:47:18,171 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,172 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,234 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=675.67
+2026-12-18 07:47:18,239 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,277 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=700.21
+2026-12-18 07:47:18,279 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,297 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=721.01
+2026-12-18 07:47:18,302 INFO smart-plant-care http_request_completed request_id=89e9e572-ea35-4ca5-bc05-7e48df7f606e method=GET path=/api/v1/diseases status=200 duration_ms=730.95
+2026-12-18 07:47:18,332 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,333 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,333 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,334 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=675.57
+2026-12-18 07:47:18,336 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,363 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,479 INFO smart-plant-care http_request_started request_id=1d413aa2-5f32-4c72-92f6-57aff917011a method=GET path=/api/v1/notifications
+2026-12-18 07:47:18,484 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,539 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=631.21
+2026-12-18 07:47:18,540 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=676.83
+2026-12-18 07:47:18,542 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,543 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,578 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=670.96
+2026-12-18 07:47:18,580 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,594 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,605 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=688.80
+2026-12-18 07:47:18,614 INFO smart-plant-care http_request_completed request_id=542122cb-0d48-4ecd-b93b-90516b96587d method=GET path=/api/v1/diseases status=200 duration_ms=700.74
+2026-12-18 07:47:18,616 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,626 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,697 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,736 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,782 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,827 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=679.36
+2026-12-18 07:47:18,830 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=659.53
+2026-12-18 07:47:18,836 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,839 INFO smart-plant-care http_request_completed request_id=6e19335b-9589-4ed7-8b54-01f9978209c0 method=GET path=/api/v1/my-plants status=200 duration_ms=1322.75
+2026-12-18 07:47:18,895 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=722.91
+2026-12-18 07:47:18,902 INFO smart-plant-care http_request_completed request_id=67bb92a6-3138-4f08-9ba9-2f54ca338140 method=GET path=/api/v1/analytics/dashboard status=200 duration_ms=1415.12
+2026-12-18 07:47:18,943 INFO smart-plant-care http_request_started request_id=b428f8a3-d4a7-45cc-8c6b-deb394d71dae method=GET path=/api/v1/reminders
+2026-12-18 07:47:18,943 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=704.48
+2026-12-18 07:47:18,947 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:18,948 INFO smart-plant-care http_request_completed request_id=b205fa1d-5325-4176-b2ca-2f984e43b020 method=GET path=/api/v1/diagnoses status=200 duration_ms=1392.32
+2026-12-18 07:47:18,954 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,972 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=693.39
+2026-12-18 07:47:18,974 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:18,975 INFO smart-plant-care http_request_completed request_id=8be5f2fc-3df7-424b-84d7-b1b2aad71002 method=GET path=/api/v1/care-logs status=200 duration_ms=1402.3
+2026-12-18 07:47:18,991 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:19,030 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=694.15
+2026-12-18 07:47:19,034 INFO smart-plant-care http_request_completed request_id=c3b0c841-0e65-4a10-8926-af6ce5add905 method=GET path=/api/v1/reminders status=200 duration_ms=1379.31
+2026-12-18 07:47:19,059 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:19,190 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=706.01
+2026-12-18 07:47:19,194 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:19,271 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=690.68
+2026-12-18 07:47:19,275 INFO smart-plant-care http_request_completed request_id=bfb42597-14a1-4c1a-8160-6ae55ee717e3 method=GET path=/api/v1/my-plants status=200 duration_ms=1374.2
+2026-12-18 07:47:19,288 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:19,396 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=853.56
+2026-12-18 07:47:19,396 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:19,400 INFO smart-plant-care http_request_completed request_id=bf201d34-bbfc-44cc-89a7-bf3133077228 method=GET path=/api/v1/analytics/dashboard status=200 duration_ms=1540.74
+2026-12-18 07:47:19,456 INFO smart-plant-care http_request_started request_id=6fb67278-4447-46f7-bc67-46c3f8186555 method=GET path=/api/v1/notifications
+2026-12-18 07:47:19,459 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:19,521 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=685.29
+2026-12-18 07:47:19,525 INFO smart-plant-care http_request_completed request_id=263de296-1526-42d6-a599-4d27efb22656 method=GET path=/api/v1/care-logs status=200 duration_ms=1394.1
+2026-12-18 07:47:19,621 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=674.76
+2026-12-18 07:47:19,624 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:19,657 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:19,804 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=1261.35
+2026-12-18 07:47:19,816 INFO smart-plant-care http_request_completed request_id=e1fd3e2c-8266-4e2c-ac5b-e1fcd3a6a753 method=GET path=/api/v1/diagnoses status=200 duration_ms=1914.32
+2026-12-18 07:47:19,862 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=667.64
+2026-12-18 07:47:19,865 INFO smart-plant-care http_request_completed request_id=1d413aa2-5f32-4c72-92f6-57aff917011a method=GET path=/api/v1/notifications status=200 duration_ms=1386.04
+2026-12-18 07:47:19,912 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:20,101 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:20,128 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=669.25
+2026-12-18 07:47:20,132 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:20,307 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=682.56
+2026-12-18 07:47:20,311 INFO smart-plant-care http_request_completed request_id=b428f8a3-d4a7-45cc-8c6b-deb394d71dae method=GET path=/api/v1/reminders status=200 duration_ms=1368.45
+2026-12-18 07:47:20,579 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:20,765 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=632.94
+2026-12-18 07:47:20,769 INFO smart-plant-care http_request_completed request_id=6fb67278-4447-46f7-bc67-46c3f8186555 method=GET path=/api/v1/notifications status=200 duration_ms=1313.09
+2026-12-18 07:47:33,060 INFO smart-plant-care http_request_started request_id=c045ec4a-6005-4b7d-b8f6-7bde463a19a2 method=GET path=/api/v1/my-plants/4c3b4413-f43b-4a92-8ade-3379325a3d2e/image
+2026-12-18 07:47:33,067 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:33,532 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:33,736 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=669.08
+2026-12-18 07:47:33,742 INFO smart-plant-care.storage postgres_connection_started provider=supabase host=aws-1-ap-southeast-1.pooler.supabase.com
+2026-12-18 07:47:34,210 DEBUG smart-plant-care.storage postgres_connection_opened provider=supabase
+2026-12-18 07:47:34,407 DEBUG smart-plant-care.storage database_transaction_committed backend=supabase_postgres duration_ms=665.43
+2026-12-18 07:47:34,931 INFO smart-plant-care.storage supabase_image_read_succeeded request_id=- bucket=plant-care-private object_id=5e5d4694-a466-4d9b-92ef-9743b68bf123.jpg bytes=70413
+2026-12-18 07:47:35,048 INFO smart-plant-care http_request_completed request_id=c045ec4a-6005-4b7d-b8f6-7bde463a19a2 method=GET path=/api/v1/my-plants/4c3b4413-f43b-4a92-8ade-3379325a3d2e/image status=200 duration_ms=1987.61
+2026-12-18 08:08:47,487 ERROR smart-plant-care health_check_unready reason=A trained model checkpoint is not available. Deploy models/plant_health.pt before enabling diagnosis.
+2026-12-18 08:08:49,341 ERROR smart-plant-care.storage database_transaction_failed backend=test_sqlite duration_ms=1.82
+Traceback (most recent call last):
+  File "C:\Users\lvm20\Đồ Án\Verdia\app\storage.py", line 123, in connection
+    yield db
+  File "C:\Users\lvm20\Đồ Án\Verdia\app\main.py", line 510, in get_plant
+    return owned(db, "plants", plant_id, user["id"])
+  File "C:\Users\lvm20\Đồ Án\Verdia\app\main.py", line 294, in owned
+    raise HTTPException(404, "Resource not found")
+fastapi.exceptions.HTTPException: 404: Resource not found
