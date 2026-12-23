@@ -17,6 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
+    """Đo chất lượng checkpoint trên một split PlantVillage đã chuẩn bị sẵn."""
     parser = argparse.ArgumentParser(description="Evaluate a frozen checkpoint on a named held-out split.")
     parser.add_argument(
         "--manifest",
@@ -39,11 +40,14 @@ def main() -> None:
     except ImportError as exc:
         raise SystemExit("Evaluation requires torch, torchvision and Pillow") from exc
 
+    # Lấy đúng thứ tự lớp của checkpoint. Manifest phải khớp thứ tự này
+    # để nhãn đúng được so với đúng đầu ra của model.
     metadata_path = args.checkpoint.with_suffix(".metadata.json")
     metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.exists() else {}
     classes = metadata.get("classes") or [line.strip() for line in args.checkpoint.with_suffix(".labels.txt").read_text(encoding="utf-8").splitlines() if line.strip()]
     class_to_index = {name: index for index, name in enumerate(classes)}
     manifest_rows = list(csv.DictReader(args.manifest.open(encoding="utf-8", newline="")))
+    # Chỉ lấy split được yêu cầu (thường là test); không dùng ảnh upload người dùng.
     rows = [row for row in manifest_rows if row["split"] == args.split]
     if not rows:
         raise SystemExit(f"No compatible rows found for split={args.split}")
@@ -59,12 +63,15 @@ def main() -> None:
         if row.get("class_index") and int(row["class_index"]) != class_to_index[row["label"]]:
             raise SystemExit(f"Manifest class_index does not match checkpoint label order for {row['label']!r}")
     size = int(metadata.get("image_size", 224))
+    # Tiền xử lý phải giống lúc train và lúc API dự đoán để kết quả so sánh công bằng.
     transform = transforms.Compose([
         transforms.Resize((size, size)), transforms.ToTensor(),
         transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
     ])
 
     class ManifestDataset(Dataset):
+        """Đọc từng ảnh test cùng nhãn đúng từ manifest."""
+
         def __len__(self):
             return len(rows)
 
@@ -76,6 +83,7 @@ def main() -> None:
             with Image.open(image_path) as image:
                 return transform(image.convert("RGB")), class_to_index[row["label"]]
 
+    # Chạy model ở chế độ chỉ dự đoán; không cập nhật trọng số khi đánh giá.
     model = torch.jit.load(str(args.checkpoint), map_location="cpu").eval()
     y_true: list[int] = []
     probability_rows: list[list[float]] = []
@@ -87,6 +95,7 @@ def main() -> None:
             inference_seconds += time.perf_counter() - started
             y_true.extend(labels.tolist())
             probability_rows.extend(probabilities.tolist())
+    # So dự đoán với đáp án thật để tính accuracy, Macro-F1, top-3 và các chỉ số khác.
     metrics = classification_metrics(y_true, probability_rows, classes)
     active_checkpoint = args.checkpoint.with_suffix(".pth")
     if not active_checkpoint.is_file():
@@ -96,6 +105,8 @@ def main() -> None:
     if expected_checkpoint_sha256 and expected_checkpoint_sha256 != checkpoint_sha256:
         raise SystemExit("Checkpoint SHA-256 does not match its model metadata")
     source_names = sorted({row.get("source") or row.get("dataset") or "unknown" for row in rows})
+    # Báo cáo kèm hash manifest/checkpoint để biết chính xác cặp dữ liệu-model
+    # nào đã tạo ra những con số này.
     report = {
         "dataset": "PlantVillage official test" if args.split == "test" else "PlantVillage validation",
         "split": args.split,

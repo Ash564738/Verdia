@@ -11,6 +11,7 @@ def plantdoc_training_class(
     row: dict[str, str],
     registry_indices: dict[str, int],
 ) -> tuple[str | None, str | None]:
+    """Chỉ nhận nhãn PlantDoc đã được duyệt và có trong registry của model."""
     if row["mapping_status"] not in {"exact", "verified"} or not row["canonical_label"]:
         return None, "unreviewed_or_unmapped"
     label = row["canonical_label"]
@@ -32,6 +33,11 @@ def plantdoc_training_class(
 
 
 def main() -> None:
+    """Ghép PlantVillage với PlantDoc đã ánh xạ thành một manifest train chung.
+
+    PlantDoc test được giữ lại để đánh giá riêng; ảnh không rõ nhãn hoặc
+    nhãn chưa được duyệt sẽ không trở thành ví dụ train.
+    """
     parser = argparse.ArgumentParser(description="Build Experiment 03: PlantVillage + PlantDoc train, independent validation, held-out tests.")
     parser.add_argument("--plantvillage-manifest", type=Path, default=Path("data/prepared/plantvillage/manifest.csv"))
     parser.add_argument("--dataset-manifest", type=Path, default=Path("data/dataset_audit/dataset_manifest.csv"))
@@ -41,6 +47,7 @@ def main() -> None:
     if not 0 < args.validation_fraction < 0.5:
         raise SystemExit("validation-fraction must be between 0 and 0.5")
 
+    # Bắt đầu bằng manifest PlantVillage vì đây là nguồn chính và đã có split.
     output_rows: list[dict[str, str]] = []
     with args.plantvillage_manifest.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -50,6 +57,7 @@ def main() -> None:
             for row in output_rows
             if row["split"] in {"train", "validation"}
         }
+    # Cả hai nguồn phải dùng cùng class_index; nếu index lệch, đáp án sẽ sai lớp.
     registry_path = Path(__file__).parents[1] / "data" / "registry" / "canonical_classes.csv"
     with registry_path.open(encoding="utf-8-sig", newline="") as stream:
         registry_indices = {
@@ -59,6 +67,8 @@ def main() -> None:
     if not plantvillage_classes or not plantvillage_classes.issubset(registry_indices):
         raise SystemExit("PlantVillage train/validation labels do not match the canonical class registry")
 
+    # Tách PlantDoc train khỏi test. Dòng unmapped/excluded chỉ được thống kê,
+    # không đưa vào ví dụ học có đáp án.
     doc_train_by_class: dict[str, list[dict[str, str]]] = defaultdict(list)
     doc_test: list[dict[str, str]] = []
     excluded = Counter()
@@ -77,6 +87,8 @@ def main() -> None:
             elif row["split"] == "excluded":
                 excluded[row["exclude_reason"]] += 1
 
+    # Chia PlantDoc theo nhóm ảnh và theo lớp để hai ảnh trùng nhóm không
+    # lọt đồng thời vào train và validation.
     for label, class_rows in sorted(doc_train_by_class.items()):
         groups: dict[str, list[dict[str, str]]] = defaultdict(list)
         for row in class_rows:
@@ -98,8 +110,7 @@ def main() -> None:
                     "group_source": "sha256_exact_image_group", "source": "PlantDoc",
                     "source_version": row["source_version"], "license": row["license"],
                 })
-    # Keep all official PlantDoc test rows separately for a frozen final
-    # cross-domain evaluation; training.py drops them before reading images.
+    # Giữ PlantDoc test trong manifest cho evaluator; train.py sẽ không đọc chúng.
     for row in doc_test:
         output_rows.append({
             "split": "test", "path": row["path"], "label": row["canonical_label"] or row["original_label"],
@@ -109,6 +120,7 @@ def main() -> None:
             "source_version": row["source_version"], "license": row["license"],
         })
 
+    # Kết quả là bảng chỉ đường đến ảnh của cả hai dataset, không chứa bytes ảnh.
     args.output.parent.mkdir(parents=True, exist_ok=True)
     fields = ["split", "path", "label", "canonical_label", "class_index", "plant", "disease", "group_id", "group_source", "source", "dataset", "source_version", "license"]
     with args.output.open("w", encoding="utf-8", newline="") as stream:

@@ -17,6 +17,7 @@ else:
 
 
 def main() -> None:
+    """Đánh giá riêng khả năng dùng model trên ảnh PlantDoc chưa dùng để train."""
     parser = argparse.ArgumentParser(description="Cross-domain and unknown-class evaluation on held-out PlantDoc/test.")
     parser.add_argument("--checkpoint", type=Path, default=Path("models/plant_health.pt"))
     parser.add_argument("--validation-manifest", type=Path, default=Path("data/prepared/plantvillage/manifest.csv"))
@@ -34,6 +35,7 @@ def main() -> None:
     classes = metadata["classes"]
     class_to_index = {name: index for index, name in enumerate(classes)}
     mapping_document = yaml.safe_load(args.mapping.read_text(encoding="utf-8"))
+    # Chỉ so sánh lớp có ánh xạ đã duyệt; nhãn ngoài registry được xem là unknown.
     mapping = {
         row["original_label"]: row["canonical_label"]
         for row in mapping_document["mappings"]
@@ -42,6 +44,7 @@ def main() -> None:
         and row["canonical_label"]
     }
     audit_path = Path("data/dataset_audit/dataset_audit.json")
+    # Audit đánh dấu ảnh PlantDoc test bị trùng với train; loại chúng khỏi điểm test.
     excluded_test_paths: set[str] = set()
     if audit_path.exists():
         audit = json.loads(audit_path.read_text(encoding="utf-8"))
@@ -53,6 +56,8 @@ def main() -> None:
     transform = transforms.Compose([transforms.Resize((size, size)), transforms.ToTensor(), transforms.Normalize([.485, .456, .406], [.229, .224, .225])])
     model = torch.jit.load(str(args.checkpoint), map_location="cpu").eval()
 
+    # Ngưỡng confidence chỉ được hiệu chỉnh từ validation PlantVillage,
+    # tuyệt đối không chọn ngưỡng dựa trên kết quả test PlantDoc.
     validation = [row for row in csv.DictReader(args.validation_manifest.open(encoding="utf-8", newline="")) if row["split"] == "validation" and row["label"] in class_to_index]
     class ValidationDataset(Dataset):
         def __len__(self): return len(validation)
@@ -65,8 +70,11 @@ def main() -> None:
             validation_scores.extend(model(images).softmax(1).max(1).values.tolist())
     if not validation_scores:
         raise SystemExit("Validation split is empty; threshold calibration must use validation data")
+    # Phân vị 5% đặt ngưỡng sao cho khoảng 5% ảnh validation in-domain
+    # có confidence thấp hơn ngưỡng này.
     threshold = float(np.quantile(validation_scores, 0.05))
 
+    # Folder cha là nhãn gốc PlantDoc; mapping bên trên đổi nó sang nhãn chuẩn.
     rows = []
     excluded_duplicates = 0
     for path in sorted(args.plantdoc_root.rglob("*")):
@@ -95,6 +103,8 @@ def main() -> None:
             inference_seconds += time.perf_counter() - started
             score = float(probabilities.max())
             prediction = int(probabilities.argmax())
+            # Nhãn đã ánh xạ: tính độ đúng. Nhãn chưa ánh xạ: đo confidence
+            # để báo riêng, không giả vờ biết lớp đúng của ảnh.
             if mapped_label in class_to_index:
                 y_true.append(class_to_index[mapped_label])
                 known_probabilities.append(probabilities.tolist())
@@ -111,6 +121,7 @@ def main() -> None:
         threshold_95_tpr = float(np.quantile(known_scores, 0.05))
         fpr95 = sum(score >= threshold_95_tpr for score in unknown_scores) / len(unknown_scores)
     observed_class_indices = sorted(set(y_true))
+    # Tính chất lượng phân loại chỉ trên các lớp đã biết và có ground truth.
     mapped_metrics = (
         classification_metrics(
             y_true,
@@ -124,6 +135,7 @@ def main() -> None:
     active_checkpoint = args.checkpoint.with_suffix(".pth")
     if not active_checkpoint.is_file():
         active_checkpoint = args.checkpoint
+    # Lưu cả metric lẫn số ảnh bị từ chối/unknown để không chỉ nhìn accuracy.
     report = {
         "dataset": "PlantDoc official test",
         "label_mapping_file": str(args.mapping),
@@ -151,6 +163,7 @@ def main() -> None:
     }
     output = args.output or args.checkpoint.with_suffix(".plantdoc-evaluation.json")
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    # Backend load file này để trả uncertain khi confidence dưới ngưỡng.
     args.checkpoint.with_suffix(".threshold.json").write_text(json.dumps({
         "confidence_threshold": threshold,
         "method": "5th percentile of PlantVillage validation max-softmax confidence",

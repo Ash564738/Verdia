@@ -40,6 +40,8 @@ from app.taxonomy import annotate_disease_record, supported_plants, taxonomy
 from app.storage import DATABASE_URL, connection, decode_json, init_db, row_dict
 
 
+# File này nối các phần của ứng dụng: nhận request HTTP, kiểm tra dữ liệu,
+# gọi service AI, rồi lưu kết quả vào database và ảnh vào storage.
 logging.basicConfig(
     level=LOG_LEVEL,
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -172,6 +174,8 @@ password_reset_tokens: dict[str, tuple[str, float]] = {}
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    # Chạy một lần khi backend khởi động: kiểm tra cấu hình, mở database,
+    # kiểm tra nơi lưu ảnh và nạp model trước khi nhận request.
     logger.info("startup_started app_env=%s", APP_ENV)
     configuration_errors = []
     if APP_ENV != "test" and not DATABASE_URL:
@@ -338,6 +342,7 @@ def diagnosis_history_payload(row: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    # Health chỉ trả OK nếu database trả lời được và model đang sẵn sàng.
     database_backend = "test_sqlite" if APP_ENV == "test" else "supabase_postgres"
     storage_status = "disabled_test" if APP_ENV == "test" else "supabase_s3"
     logger.info("health_check model=%s database=%s storage=%s", diagnosis_service.model_status, database_backend, storage_status)
@@ -576,8 +581,14 @@ def plant_image(plant_id: str, inline: bool = Query(False), user: dict[str, Any]
 
 
 def validate_image(payload: bytes, request_id: str = "-") -> Image.Image:
+    """Đọc và kiểm tra ảnh upload trước khi chuyển cho model.
+
+    Hàm này chặn file hỏng, ảnh quá nhỏ, quá tối hoặc gần như một màu.
+    Tỷ lệ màu xanh chỉ dùng ghi log kiểm tra; nó không quyết định bệnh.
+    """
     logger.info("image_validation_started request_id=%s bytes=%s sha256=%s", request_id, len(payload), hashlib.sha256(payload).hexdigest())
     try:
+        # verify() kiểm tra file ảnh có đọc được không; sau đó mở lại để chuyển RGB.
         image = Image.open(io.BytesIO(payload))
         source_mode = image.mode
         image.verify()
@@ -589,6 +600,7 @@ def validate_image(payload: bytes, request_id: str = "-") -> Image.Image:
         logger.warning("image_validation_failed request_id=%s reason=dimensions width=%s height=%s", request_id, image.width, image.height)
         raise HTTPException(400, "Image dimensions must be at least 32x32 pixels")
     stats = ImageStat.Stat(image)
+    # Ảnh quá tối hoặc quá phẳng thường không đủ thông tin để nhận dạng tốt.
     if max(stats.mean) < 15:
         logger.warning("image_validation_failed request_id=%s reason=too_dark channel_means=%s", request_id, [round(value, 2) for value in stats.mean])
         raise HTTPException(422, "Image is too dark; please take another photo")
@@ -596,6 +608,7 @@ def validate_image(payload: bytes, request_id: str = "-") -> Image.Image:
         logger.warning("image_validation_failed request_id=%s reason=low_variance channel_variances=%s", request_id, [round(value, 2) for value in stats.var])
         raise HTTPException(422, "Image appears too blurry or uniform; please take another photo")
     pixels = image.resize((64, 64)).getdata()
+    # Chỉ ghi nhận tỷ lệ pixel xanh phục vụ chẩn đoán log, không dùng làm nhãn.
     green_pixels = sum(1 for r, g, b in pixels if g > r * 1.05 and g > b * 1.05)
     green_ratio = green_pixels / 4096
     logger.info("image_validation_succeeded request_id=%s width=%s height=%s source_mode=%s normalized_mode=RGB mean=%s variance=%s green_ratio_diagnostic_only=%.4f", request_id, image.width, image.height, source_mode, [round(value, 2) for value in stats.mean], [round(value, 2) for value in stats.var], green_ratio)
@@ -606,6 +619,7 @@ def validate_image(payload: bytes, request_id: str = "-") -> Image.Image:
 
 @app.post("/api/v1/diagnose")
 async def diagnose(request: Request, file: UploadFile = File(...), user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+    # Endpoint chỉ dự đoán và trả kết quả; không lưu ảnh/kết quả vào lịch sử.
     request_id = request.state.request_id
     logger.info("diagnosis_request_received request_id=%s user_id=%s mode=stateless content_type=%s", request_id, user["id"], file.content_type)
     if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
@@ -615,6 +629,7 @@ async def diagnose(request: Request, file: UploadFile = File(...), user: dict[st
         raise HTTPException(413, "Image must be smaller than 10 MB")
     image = validate_image(payload, request_id)
     try:
+        # Không cho phép giả lập kết quả nếu model chưa nạp hoặc checkpoint lỗi.
         diagnosis_service.require_model()
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from exc
@@ -625,6 +640,7 @@ async def diagnose(request: Request, file: UploadFile = File(...), user: dict[st
 @app.post("/api/v1/diagnoses")
 @app.post("/api/v1/diagnoses/predict")
 async def predict(request: Request, file: UploadFile = File(...), plant_id: str | None = None, expected_species: str | None = Form(None), note: str | None = Form(None), user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+    # Endpoint này vừa dự đoán, vừa lưu ảnh riêng tư và kết quả vào lịch sử.
     request_id = request.state.request_id
     logger.info("diagnosis_request_received request_id=%s user_id=%s plant_id=%s content_type=%s", request_id, user["id"], plant_id or "none", file.content_type)
     if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
@@ -636,6 +652,8 @@ async def predict(request: Request, file: UploadFile = File(...), plant_id: str 
         raise HTTPException(413, "Image must be smaller than 10 MB")
     image = validate_image(payload, request_id)
     if plant_id:
+        # Nếu chẩn đoán gắn với một cây đã lưu, chỉ chủ sở hữu mới được dùng cây đó.
+        # Loài cây đã lưu sẽ làm ngữ cảnh cho bước xếp hạng dự đoán.
         with connection() as db:
             plant_record = owned(db, "plants", plant_id, user["id"])
         if expected_species and expected_species.lower() != plant_record["species"].lower():
@@ -647,11 +665,13 @@ async def predict(request: Request, file: UploadFile = File(...), plant_id: str 
         raise HTTPException(503, str(exc)) from exc
     logger.info("diagnosis_inference_started request_id=%s user_id=%s sha256=%s bytes=%s", request_id, user["id"], hashlib.sha256(payload).hexdigest(), len(payload))
     logger.info("diagnosis_crop_context request_id=%s selected_species=%s linked_plant_id=%s", request_id, expected_species or "automatic", plant_id or "none")
+    # Gọi model trước khi lưu: kết quả trả về chứa lớp, confidence và trạng thái.
     result = diagnosis_service.predict(image, request_id=request_id, expected_species=expected_species)
     logger.info("diagnosis_inference_finished request_id=%s model=%s status=%s confidence=%.6f diagnosis=%s top_k=%s", request_id, result.get("model", {}).get("name"), result.get("status"), result.get("confidence", 0.0), result.get("diagnosis"), result.get("prediction", {}).get("top_predictions", []))
     saved_image = save_private_image(payload, file.filename, user["id"], "diagnoses", request_id)
     diagnosis_id = str(uuid.uuid4())
     try:
+        # Lưu kết quả và các lựa chọn top predictions vào PostgreSQL.
         with connection() as db:
             if plant_id:
                 owned(db, "plants", plant_id, user["id"])
@@ -682,6 +702,8 @@ async def predict(request: Request, file: UploadFile = File(...), plant_id: str 
                 "model_version": result["model"]["version"],
             })
     except Exception:
+        # Nếu lưu database thất bại sau khi ảnh đã upload, xóa ảnh để tránh
+        # tạo file mồ côi không còn bản ghi chẩn đoán tham chiếu tới.
         logger.exception("diagnosis_database_save_failed request_id=%s diagnosis_id=%s user_id=%s", request_id, diagnosis_id, user["id"])
         delete_private_image(saved_image, request_id=request_id)
         raise
