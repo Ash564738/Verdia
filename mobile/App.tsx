@@ -845,42 +845,36 @@ function DiagnosisScreen({
         <EmptyState text="No leaf photo selected." />
       )}
       <SectionTitle title="Expected plant species (optional)" />
-      <View style={styles.choiceList}>
-        <Choice
-          label="Let AI identify it"
-          selected={!selectedSpecies}
-          onPress={() => setSelectedSpecies("")}
-        />
-        {species.map((item) => (
-          <Choice
-            key={item.id}
-            label={item.name}
-            selected={selectedSpecies === item.id}
-            onPress={() => setSelectedSpecies(item.id)}
-          />
-        ))}
-      </View>
+      <SelectDropdown
+        value={selectedSpecies}
+        placeholder="Let AI identify it"
+        accessibilityLabel="Expected plant species"
+        options={[
+          { label: "Let AI identify it", value: "" },
+          ...species.map((item) => ({ label: item.name, value: item.id })),
+        ]}
+        onChange={setSelectedSpecies}
+      />
       {plants.length ? (
         <>
           <SectionTitle title="Link to a tracked plant (optional)" />
-          <View style={styles.choiceList}>
-            <Choice
-              label="Don't link a plant"
-              selected={!selectedPlant}
-              onPress={() => setSelectedPlant("")}
-            />
-            {plants.map((plant) => (
-              <Choice
-                key={plant.id}
-                label={`${plant.name} · ${plant.species}`}
-                selected={selectedPlant === plant.id}
-                onPress={() => {
-                  setSelectedPlant(plant.id);
-                  setSelectedSpecies(plant.species);
-                }}
-              />
-            ))}
-          </View>
+          <SelectDropdown
+            value={selectedPlant}
+            placeholder="Don't link a plant"
+            accessibilityLabel="Tracked plant"
+            options={[
+              { label: "Don't link a plant", value: "" },
+              ...plants.map((plant) => ({
+                label: `${plant.name} · ${plant.species}`,
+                value: plant.id,
+              })),
+            ]}
+            onChange={(plantId) => {
+              setSelectedPlant(plantId);
+              const plant = plants.find((item) => item.id === plantId);
+              if (plant) setSelectedSpecies(plant.species);
+            }}
+          />
         </>
       ) : null}
       <Field
@@ -1822,11 +1816,17 @@ function CareScreen({
         <Field label="Completed activity" value={kind} onChangeText={setKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
-            <Text style={styles.fieldLabel}>Plant</Text>
-            <View style={styles.choiceList}>
-              <Choice label="All plants" selected={!selectedPlant} onPress={() => setSelectedPlant("")} />
-              {plants.map((plant) => <Choice key={plant.id} label={plant.name} selected={selectedPlant === plant.id} onPress={() => setSelectedPlant(plant.id)} />)}
-            </View>
+            <SelectDropdown
+              label="Plant"
+              value={selectedPlant}
+              placeholder="All plants"
+              accessibilityLabel="Plant for completed care"
+              options={[
+                { label: "All plants", value: "" },
+                ...plants.map((plant) => ({ label: plant.name, value: plant.id })),
+              ]}
+              onChange={setSelectedPlant}
+            />
           </View>
         ) : null}
         <Field label="Notes" value={note} onChangeText={setNote} multiline />
@@ -1840,11 +1840,17 @@ function CareScreen({
         <Field label="Planned task" value={reminderKind} onChangeText={setReminderKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
-            <Text style={styles.fieldLabel}>Plant</Text>
-            <View style={styles.choiceList}>
-              <Choice label="All plants" selected={!reminderPlant} onPress={() => setReminderPlant("")} />
-              {plants.map((plant) => <Choice key={plant.id} label={plant.name} selected={reminderPlant === plant.id} onPress={() => setReminderPlant(plant.id)} />)}
-            </View>
+            <SelectDropdown
+              label="Plant"
+              value={reminderPlant}
+              placeholder="All plants"
+              accessibilityLabel="Plant for scheduled care"
+              options={[
+                { label: "All plants", value: "" },
+                ...plants.map((plant) => ({ label: plant.name, value: plant.id })),
+              ]}
+              onChange={setReminderPlant}
+            />
           </View>
         ) : null}
         <Field label="Reminder date and time (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
@@ -2156,6 +2162,85 @@ function Choice({
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+type SelectOption = { label: string; value: string };
+
+function SelectDropdown({
+  label,
+  value,
+  placeholder,
+  accessibilityLabel,
+  options,
+  onChange,
+}: {
+  label?: string;
+  value: string;
+  placeholder: string;
+  accessibilityLabel: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selectedLabel = options.find((option) => option.value === value)?.label;
+
+  return (
+    <View style={styles.dropdown}>
+      {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((current) => !current)}
+        style={[styles.dropdownTrigger, open && styles.dropdownTriggerOpen]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.dropdownValue, !selectedLabel && styles.dropdownPlaceholder]}
+        >
+          {selectedLabel || placeholder}
+        </Text>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={palette.green}
+        />
+      </Pressable>
+      {open ? (
+        <View style={styles.dropdownOptions}>
+          <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            {options.map((option) => {
+              const selected = option.value === value;
+              return (
+                <Pressable
+                  key={option.value || "__empty"}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                  style={[styles.dropdownOption, selected && styles.dropdownOptionSelected]}
+                >
+                  <Text
+                    style={[
+                      styles.dropdownOptionText,
+                      selected && styles.dropdownOptionTextSelected,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                  {selected ? (
+                    <Ionicons name="checkmark" size={18} color={palette.green} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -2955,6 +3040,48 @@ const styles = StyleSheet.create({
     marginVertical: 10,
   },
   choiceList: { flexDirection: "row", flexWrap: "wrap", marginBottom: 8 },
+  dropdown: { marginBottom: 12 },
+  dropdownTrigger: {
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 13,
+    backgroundColor: palette.surface,
+  },
+  dropdownTriggerOpen: {
+    borderColor: palette.green,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+  },
+  dropdownValue: { flex: 1, color: palette.text, fontSize: 14, fontWeight: "600" },
+  dropdownPlaceholder: { color: palette.muted, fontWeight: "500" },
+  dropdownOptions: {
+    maxHeight: 230,
+    marginTop: 4,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 12,
+    backgroundColor: palette.surface,
+  },
+  dropdownOption: {
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "#edf2ed",
+  },
+  dropdownOptionSelected: { backgroundColor: "#f0f8f1" },
+  dropdownOptionText: { flex: 1, color: palette.text, fontSize: 13 },
+  dropdownOptionTextSelected: { color: palette.green, fontWeight: "800" },
   choice: {
     borderWidth: 1,
     borderColor: palette.border,
