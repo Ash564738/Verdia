@@ -340,3 +340,50 @@ def test_private_user_data_is_not_visible_cross_user(client: TestClient) -> None
         headers={"Authorization": f"Bearer {other_token}"},
     )
     assert denied.status_code == 404
+
+
+def test_catalog_english_and_images(client):
+    from app.catalog import CATALOG
+    from app.taxonomy import annotate_disease_record, taxonomy
+    rows = client.get("/api/v1/diseases").json()
+    assert len(rows) == len(CATALOG) == 38
+    assert {r["canonical_class_id"] for r in rows} == set(taxonomy()["class_by_id"])
+    assert len({r["plant"] for r in rows}) == 14
+    for row in rows:
+        legacy = {**row, "conditions": "Ẩm ướt", "treatment": "Theo dõi", "name_vi": "Bệnh"}
+        display = annotate_disease_record(legacy)
+        for field in ("name", "name_vi", "plant", "pathogen", "symptoms", "conditions", "treatment", "prevention"):
+            assert display[field] and display[field].isascii()
+        assert client.get(f"/api/v1/diseases/{row['canonical_class_id']}/sample").status_code == 200
+
+
+def test_legacy_photo_and_thumbnail(client, monkeypatch):
+    def account():
+        response = client.post("/api/v1/auth/register", json={
+            "name": "Photo", "email": f"{uuid.uuid4()}@example.com", "password": "password123"
+        }).json()
+        return response["user"]["id"], {"Authorization": "Bearer " + response["access_token"]}
+    uid, headers = account()
+    _, other = account()
+    did = str(uuid.uuid4())
+    photo = BytesIO()
+    Image.new("RGB", (640, 320), "green").save(photo, "PNG")
+    monkeypatch.setattr(main_module, "read_private_image", lambda key: photo.getvalue())
+    with connection() as db:
+        db.execute("INSERT INTO diagnoses (id,user_id,image_path,plant,disease_code,status,confidence,top_predictions,recommendation,model_version,severity,created_at,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (did, uid, f"users/{uid}/diagnoses/old.png", "Apple", "apple_scab", "diagnosed", .8, "[]", "Theo dõi", "test", "low", "2026-01-01", "Cây nhà"))
+    url = f"/api/v1/diagnoses/{did}"
+    detail = client.get(url, headers=headers).json()
+    assert detail["recommendation"].isascii() and detail["note"] == "Cây nhà"
+    assert client.get(url + "/image?inline=true", headers=headers).content == photo.getvalue()
+    thumb = client.get(url + "/image?thumbnail=true", headers=headers)
+    assert Image.open(BytesIO(thumb.content)).size == (160, 80)
+    assert thumb.headers["cache-control"] == "private, no-store"
+    assert client.get(url + "/image?thumbnail=true", headers=other).status_code in {403, 404}
+    assert client.post("/api/v1/my-plants", headers=other, json={
+        "name":"Apple", "species":"Apple", "image_path":f"users/{uid}/diagnoses/old.png"}).status_code == 422
+
+
+def test_no_specific_treatment_for_uncertain_history():
+    from app.catalog import history_guidance, RETAKE
+    assert history_guidance({"status":"uncertain","canonical_class_id":"apple__apple_scab"}) == {"recommendation": RETAKE}

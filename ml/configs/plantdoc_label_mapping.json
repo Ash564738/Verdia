@@ -1,5 +1,4 @@
 {
-  "description": "Generated view of label_mapping.yaml. Update the YAML source of truth; do not curate this file independently.",
   "mapped": {
     "Apple Scab Leaf": "Apple___Apple_scab",
     "Apple leaf": "Apple___healthy",

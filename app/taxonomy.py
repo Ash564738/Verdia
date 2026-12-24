@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.catalog import CATALOG, BY_CODE
 import csv
 import json
 import re
@@ -9,15 +10,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_DIR = ROOT / "data" / "registry"
-# Tên tiếng Việt dùng để trình bày cho người dùng; model vẫn dùng nhãn chuẩn tiếng Anh.
-DISPLAY_NAMES_VI = {
-    "apple": "Táo", "bell_pepper": "Ớt chuông", "blueberry": "Việt quất",
-    "cherry": "Anh đào", "corn": "Ngô", "grape": "Nho", "orange": "Cam",
-    "peach": "Đào", "potato": "Khoai tây", "raspberry": "Mâm xôi",
-    "soybean": "Đậu nành", "squash": "Bí", "strawberry": "Dâu tây", "tomato": "Cà chua",
-}
-
-
 @lru_cache(maxsize=1)
 def taxonomy() -> dict[str, Any]:
     """Nạp danh mục lớp/cây chuẩn một lần và tạo các bảng tra cứu nhanh.
@@ -53,7 +45,7 @@ def supported_plants() -> list[dict[str, str]]:
         result.append({
             "id": plant["name_en"],
             "plant_id": pid,
-            "name": DISPLAY_NAMES_VI.get(pid, plant["name_en"]),
+            "name": plant["name_en"],
             "name_en": plant["name_en"],
         })
     return result
@@ -66,6 +58,19 @@ def annotate_disease_record(row: dict[str, Any]) -> dict[str, Any]:
     đúng một lớp phù hợp, tránh tự chọn khi kết quả còn mơ hồ.
     """
     data = taxonomy()
+    key = BY_CODE.get(row.get("code"))
+    if key and key in data["class_by_id"]:
+        match = data["class_by_id"][key]
+        entry = CATALOG[key]
+        # Localize old seed data at read time. Preserve admin edits in English.
+        for field, value in entry.items():
+            if field not in {"id", "code"} and (not row.get(field) or not row[field].isascii()):
+                row[field] = value
+        row["plant"] = entry["plant"]
+        return {**row, "name_vi": row["name"], "canonical_class_id": key,
+                "plant_id": match["plant_id"], "disease_id": match["disease_id"],
+                "registry_version": data["registry_version"]}
+    row["name_vi"] = row["name"]
     plant_aliases = {"pepper, bell": "bell_pepper", "bell pepper": "bell_pepper", "corn (maize)": "corn"}
     plant_name = str(row.get("plant", "")).strip().lower()
     plant_id = plant_aliases.get(plant_name, re.sub(r"[^a-z0-9]+", "_", plant_name).strip("_"))

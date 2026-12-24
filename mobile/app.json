@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Smart Plant Care AI",
+    "name": "Verdia",
     "slug": "smart-plant-care-ai",
     "scheme": "smartplantcare",
     "version": "1.0.0",
@@ -25,8 +25,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Smart Plant Care to select leaf photos for analysis.",
-          "cameraPermission": "Allow Smart Plant Care to take leaf photos for analysis.",
+          "photosPermission": "Allow Verdia to select leaf photos for analysis.",
+          "cameraPermission": "Allow Verdia to take leaf photos for analysis.",
           "microphonePermission": false
         }
       ],

@@ -49,7 +49,7 @@ function Protected({ children, admin = false }: { children: React.ReactNode; adm
 }
 
 function Brand() {
-  return <NavLink className="brand" to="/"><span className="brand-mark"><Leaf size={22} /></span><span>Smart Plant Care <b>AI</b></span></NavLink>;
+  return <NavLink className="brand" to="/"><span className="brand-mark"><Leaf size={22} /></span><span>Verdia</span></NavLink>;
 }
 
 function PublicLayout({ children }: { children: React.ReactNode }) {
@@ -66,8 +66,8 @@ function Landing() {
   const { data: user } = useUser();
   return <PublicLayout><main className="landing">
     <section className="landing-hero">
-      <div><p className="eyebrow">SMART PLANT CARE</p><h1><span className="hero-headline-first">Identify plant leaves.</span><br /><em>Understand plant health.</em></h1><p>Analyze a leaf photo with AI, track each plant, and keep a record of its care.</p><div className="hero-actions"><NavLink className="button-primary" to={user ? "/diagnosis" : "/login"}>Start a diagnosis</NavLink><NavLink className="button-secondary" to="/diseases">Explore the library</NavLink></div></div>
-      <div className="hero-visual"><div className="scan-card"><div className="scan-leaf">🌿</div><span>AI Plant Analysis</span><div className="scan-line" /></div></div>
+      <div><p className="eyebrow">SMART PLANT CARE</p><h1><span className="hero-headline-first">Identify plant leaves.</span><br /><em>Understand plant health.</em></h1><p>Check a leaf photo, track each plant, and keep a record of its care.</p><div className="hero-actions"><NavLink className="button-primary" to={user ? "/diagnosis" : "/login"}>Start a diagnosis</NavLink><NavLink className="button-secondary" to="/diseases">Explore the library</NavLink></div></div>
+      <figure className="leaf-study"><img src="/disease-samples/apple__healthy.webp" alt="Healthy apple leaf" /><figcaption>Apple · Healthy leaf · <a href="https://huggingface.co/datasets/mohanty/PlantVillage">PlantVillage, CC BY-SA 3.0</a></figcaption></figure>
     </section>
     <section className="feature-grid">
       <article><span className="feature-icon"><Camera /></span><h3>Photo diagnosis</h3><p>Upload an image or take a photo on your phone.</p></article>
@@ -78,6 +78,7 @@ function Landing() {
 }
 
 function AuthPage({ register = false }: { register?: boolean }) {
+  const cache = useQueryClient();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -90,7 +91,7 @@ function AuthPage({ register = false }: { register?: boolean }) {
       { method: "POST", headers: jsonHeaders(), body: JSON.stringify(register ? { email, password, name } : { email, password }) },
       false,
     ),
-    onSuccess: data => { setToken(data.access_token); navigate("/dashboard"); },
+    onSuccess: data => { cache.clear(); setToken(data.access_token); navigate("/dashboard"); },
     onError: err => setError(err instanceof Error ? err.message : "Unable to authenticate."),
   });
 
@@ -110,7 +111,7 @@ function AuthPage({ register = false }: { register?: boolean }) {
 
 const navItems = [
   { to: "/dashboard", label: "Overview", icon: Home },
-  { to: "/diagnosis", label: "AI diagnosis", icon: Camera },
+  { to: "/diagnosis", label: "Diagnosis", icon: Camera },
   { to: "/plants", label: "My plants", icon: Sprout },
   { to: "/history", label: "History", icon: ClipboardList },
   { to: "/diseases", label: "Disease library", icon: Leaf },
@@ -134,6 +135,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   });
   const unreadCount = notifications.data?.filter(item => !item.is_read).length ?? 0;
   function logout() {
+    queryClient.clear();
     clearSession();
     navigate("/login");
   }
@@ -176,11 +178,11 @@ function DashboardPage() {
     </section>
     <section className="dashboard-grid">
       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">RECENT ACTIVITY</p><h2>Latest diagnoses</h2></div></div>
-        {data.recent_diagnoses.length ? <div className="activity-list">{data.recent_diagnoses.slice(0, 6).map((item, index) => <div className="activity-row" key={`${item.id}-${index}`}><span className={`activity-dot ${item.status}`} /><div><b>{diagnosisDisplayName(item)}</b><small>{item.plant?.name}</small></div><strong>{item.confidence ? `${Math.round(item.confidence * 100)}%` : "-"}</strong></div>)}</div> : <div className="empty-state"><Camera /><h3>No diagnoses yet</h3><p>Upload a leaf photo to get your first result.</p></div>}
+        {data.recent_diagnoses.length ? <div className="activity-list">{data.recent_diagnoses.slice(0, 6).map((item, index) => <NavLink to={`/history?id=${encodeURIComponent(item.id)}`} className="activity-row" key={`${item.id}-${index}`}><span className={`activity-dot ${item.status}`} /><div><b>{diagnosisDisplayName(item)}</b><small>{item.plant?.name}</small></div><strong>{item.confidence ? `${Math.round(item.confidence * 100)}%` : "-"}</strong></NavLink>)}</div> : <div className="empty-state"><Camera /><h3>No diagnoses yet</h3><p>Upload a leaf photo to get your first result.</p></div>}
       </article>
       <article className="panel"><div className="panel-heading"><p className="eyebrow">RESULTS</p><h2>Current plant health</h2></div>
         <div className="health-ring" style={{ "--healthy": `${Math.round((healthy / total) * 100)}%` } as React.CSSProperties}><strong>{Math.round((healthy / total) * 100)}%</strong><small>healthy</small></div>
-        <div className="legend"><span><i className="green" />Healthy <b>{healthy}</b></span><span><i className="amber" />Needs attention <b>{diseased}</b></span></div>
+        <div className="legend"><span><i className="green" />Healthy <b>{healthy}</b></span><span><i className="amber" />Disease detected <b>{diseased}</b></span><span>Needs review <b>{data.total_predictions - healthy - diseased}</b></span></div>
       </article>
     </section>
   </>;
@@ -198,6 +200,9 @@ function DiagnosisPage() {
   const plants = useQuery({ queryKey: ["plants"], queryFn: () => apiRequest<Plant[]>("/api/v1/my-plants") });
   const species = useQuery({ queryKey: ["plant-species"], queryFn: () => apiRequest<PlantSpecies[]>("/api/v1/plants") });
   const [expectedSpecies, setExpectedSpecies] = useState("");
+  useEffect(() => {
+    if (plantId && plants.data) setExpectedSpecies(plants.data.find(p => p.id === plantId)?.species ?? "");
+  }, [plantId, plants.data]);
   const diagnosis = useMutation({
     mutationFn: async () => {
       if (!file) throw new Error("Choose or take a leaf photo.");
@@ -234,7 +239,7 @@ function DiagnosisPage() {
 
   const result = diagnosis.data;
   return <>
-    <PageHeading eyebrow="AI DISEASE DETECTION" title="Leaf analysis" />
+    <PageHeading eyebrow="LEAF CHECK" title="Leaf analysis" />
     <section className="diagnosis-layout">
       <article className="panel upload-panel"
         onDragOver={e => { e.preventDefault(); setDragging(true); }}
@@ -246,12 +251,12 @@ function DiagnosisPage() {
         </label>}
         {fileError && <div className="error-box">{fileError}</div>}
         <div className="form-grid">
-          <label>Tracked plant<select value={plantId} onChange={e => setPlantId(e.target.value)}><option value="">Don't link to a plant</option>{plants.data?.map(plant => <option value={plant.id} key={plant.id}>{plant.name} · {plant.species}</option>)}</select></label>
-          <label>Expected species<select value={expectedSpecies} onChange={e => setExpectedSpecies(e.target.value)}><option value="">Let AI identify it</option>{species.data?.map(item => <option value={item.id} key={item.id}>{item.name_en || item.name}</option>)}</select></label>
+          <label>Tracked plant<select value={plantId} onChange={e => { setPlantId(e.target.value); setExpectedSpecies(plants.data?.find(p => p.id === e.target.value)?.species ?? ""); }}><option value="">Don't link to a plant</option>{plants.data?.map(plant => <option value={plant.id} key={plant.id}>{plant.name} · {plant.species}</option>)}</select></label>
+          <label>Expected species<select value={expectedSpecies} onChange={e => { setExpectedSpecies(e.target.value); if (plants.data?.find(p => p.id === plantId)?.species !== e.target.value) setPlantId(""); }}><option value="">Detect automatically</option>{species.data?.map(item => <option value={item.id} key={item.id}>{item.name_en || item.name}</option>)}</select></label>
           <label className="full">Notes<textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Describe symptoms, when the photo was taken, or the plant's location..." /></label>
         </div>
         {diagnosis.isError && <div className="error-box">{diagnosis.error instanceof Error ? diagnosis.error.message : "Unable to analyze the image."}</div>}
-        <button className="button-primary submit-diagnosis" disabled={!file || diagnosis.isPending} onClick={() => diagnosis.mutate()}>{diagnosis.isPending ? "Analyzing..." : "Analyze with AI"}</button>
+        <button className="button-primary submit-diagnosis" disabled={!file || diagnosis.isPending} onClick={() => diagnosis.mutate()}>{diagnosis.isPending ? "Analyzing..." : "Analyze leaf"}</button>
       </article>
       <article className="panel result-panel">
         {!result ? <div className="empty-state"><Stethoscope /><h3>Diagnosis results</h3><p>Select a leaf photo and run the analysis to see results.</p></div> : <DiagnosisResult result={result} />}
@@ -262,7 +267,6 @@ function DiagnosisPage() {
 
 function DiagnosisResult({ result }: { result: Diagnosis }) {
   const assessment = result.health_assessment;
-  const guidance = getEnglishDiseaseCopy(result.disease?.canonical_class_id);
   const unsupportedCrop = result.status === "unsupported_crop";
   const message = unsupportedCrop
     ? "This plant species is outside the model's supported classes. No disease conclusion is available."
@@ -274,13 +278,13 @@ function DiagnosisResult({ result }: { result: Diagnosis }) {
     {result.prediction ? <>
       {message && <div className="notice">{message}</div>}
       <div className="confidence"><div><span>Confidence</span><b>{Math.round(result.prediction.confidence * 100)}%</b></div><div className="confidence-track"><i style={{ width: `${Math.round(result.prediction.confidence * 100)}%` }} /></div></div>
-      <div className="top-predictions"><p className="eyebrow">TOP 3 PREDICTIONS</p>{result.prediction.top_predictions.map((item, index) => <div key={item.class}><span>{index + 1}. {item.class}</span><b>{Math.round(item.confidence * 100)}%</b></div>)}</div>
+      <div className="top-predictions"><p className="eyebrow">TOP 3 PREDICTIONS</p>{result.prediction.top_predictions.map((item, index) => <div key={item.class}><span>{index + 1}. {item.class.replace("___"," · ").replaceAll("_"," ")}</span><b>{Math.round(item.confidence * 100)}%</b></div>)}</div>
     </> : <div className="notice">{message || "Unable to determine a disease from this image."}</div>}
     {assessment && <div className="risk-row"><span>Risk level</span><b className={assessment.risk}>{riskLabel[assessment.risk]}</b></div>}
-    {(result.symptoms || unsupportedCrop) && <InfoBlock title="Symptoms" text={unsupportedCrop ? "The model has no matching class for the selected plant species." : guidance?.symptoms ?? result.symptoms ?? ""} />}
-    {(result.cause || unsupportedCrop) && <InfoBlock title="Possible cause" text={unsupportedCrop ? "This species is outside the model's supported training classes." : guidance?.conditions ?? result.cause ?? ""} />}
-    <InfoBlock title="Recommendations" text={unsupportedCrop ? "Choose a supported plant species or retake the photo with a supported plant." : guidance?.treatment ?? result.recommendation} />
-    {(result.prevention || unsupportedCrop) && <InfoBlock title="Prevention" text={unsupportedCrop ? "Check the supported species list before running another diagnosis." : guidance?.prevention ?? result.prevention ?? ""} />}
+    {(result.symptoms || unsupportedCrop) && <InfoBlock title="Symptoms" text={unsupportedCrop ? "The model has no matching class for the selected plant species." : result.symptoms ?? ""} />}
+    {(result.cause || unsupportedCrop) && <InfoBlock title="Possible cause" text={unsupportedCrop ? "This species is outside the model's supported training classes." : result.cause ?? ""} />}
+    <InfoBlock title="Recommendations" text={unsupportedCrop ? "Choose a supported plant species or retake the photo with a supported plant." : result.recommendation} />
+    {(result.prevention || unsupportedCrop) && <InfoBlock title="Prevention" text={unsupportedCrop ? "Check the supported species list before running another diagnosis." : result.prevention ?? ""} />}
     {assessment?.scope && <p className="scope-note">This assessment covers visible leaf areas only; it does not assess roots, soil nutrition, or the whole plant.</p>}
     {result.explainability?.heatmap && <div className="heatmap-block"><p className="eyebrow">{result.explainability.method === "grad-cam" ? "GRAD-CAM" : "INPUT-GRADIENT MAP (APPROXIMATION)"}</p><img src={result.explainability.heatmap} alt="Image areas that influenced the prediction" /></div>}
   </div>;
@@ -290,7 +294,7 @@ function InfoBlock({ title, text }: { title: string; text: string }) {
   return <div className="info-block"><b>{title}</b><p>{text}</p></div>;
 }
 
-function usePrivateImage(path: string | null) {
+function usePrivateImage(path: string | null, attempt: number) {
   const [imageUrl, setImageUrl] = useState("");
   const [imageError, setImageError] = useState("");
   const [loading, setLoading] = useState(() => Boolean(path));
@@ -324,7 +328,7 @@ function usePrivateImage(path: string | null) {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path]);
+  }, [path, attempt]);
 
   return { imageUrl, imageError, loading };
 }
@@ -344,9 +348,12 @@ function PrivateImage({
   loadingText?: string;
   unavailableText?: string;
 }) {
-  const { imageUrl, imageError, loading } = usePrivateImage(path);
+  const [attempt, retry] = useState(0);
+  const [broken, setBroken] = useState("");
+  const { imageUrl, imageError, loading } = usePrivateImage(path, attempt);
+  if ((imageError || (imageUrl && imageUrl === broken)) && className === "diagnosis-original-image") return <button type="button" className="button-secondary more-results" onClick={() => retry(attempt + 1)}>Photo unavailable · Try again</button>;
   if (loading) return <div className={`${className} private-image-placeholder private-image-loading`} role="status" aria-label={loadingText}><span><i aria-hidden="true" />{loadingText}</span></div>;
-  if (imageUrl) return <img className={className} src={imageUrl} alt={alt} />;
+  if (imageUrl && imageUrl !== broken) return <img className={className} src={imageUrl} alt={alt} onError={() => setBroken(imageUrl)} />;
   return <div className={`${className} private-image-placeholder`} role="img" aria-label={imageError || alt}>
     {imageError ? <span>{unavailableText}</span> : fallback}
   </div>;
@@ -492,7 +499,21 @@ function HistoryPage() {
   const [status, setStatus] = useState("");
   const [searchParams] = useSearchParams();
   const trackedPlantId = searchParams.get("plant_id") ?? "";
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(() => searchParams.get("id") ?? "");
+  const [limit, setLimit] = useState(10);
+  const plants = useQuery({queryKey:["plants"], queryFn:() => apiRequest<Plant[]>("/api/v1/my-plants")});
+  const navigate = useNavigate();
+  function closeDetail() {
+    setSelectedId("");
+    if (searchParams.has("id")) navigate("/history", {replace:true});
+  }
+  useEffect(() => setLimit(10), [status, search, trackedPlantId]);
+  useEffect(() => {
+    if (!selectedId) return;
+    function escape(event: KeyboardEvent) { if (event.key === "Escape") closeDetail(); }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [selectedId]);
   const history = useQuery({
     queryKey: ["diagnoses", status, trackedPlantId],
     queryFn: () => {
@@ -508,26 +529,30 @@ function HistoryPage() {
     queryFn: () => apiRequest<Diagnosis>(`/api/v1/diagnoses/${encodeURIComponent(selectedId)}`),
     enabled: Boolean(selectedId),
   });
-  const filtered = history.data?.filter(item => `${item.plant?.name} ${item.disease?.name} ${item.disease?.name_vi}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = history.data?.filter(item => [item.plant?.name, item.disease?.name, item.note,
+    plants.data?.find(p => p.id === item.tracked_plant_id)?.name].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   const selectedSummary = history.data?.find(item => item.id === selectedId);
   const detail = selectedDiagnosis.data ?? selectedSummary;
-  const detailGuidance = detail ? getEnglishDiseaseCopy(detail.disease?.canonical_class_id) : undefined;
   const detailRecommendation = detail?.status === "unsupported_crop"
     ? "Choose a supported plant species or retake the photo with a supported plant."
-    : detailGuidance?.treatment ?? detail?.recommendation;
+    : detail?.recommendation;
   return <>
     <PageHeading eyebrow="HISTORY" title="Diagnosis history" />
-    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by plant or disease" /></label><select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option><option value="diagnosed">Disease detected</option><option value="healthy">Healthy</option><option value="uncertain">Uncertain</option><option value="unsupported_crop">Unsupported crop</option></select></section>
+    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by plant, disease or note" /></label><select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option><option value="diagnosed">Disease detected</option><option value="healthy">Healthy</option><option value="uncertain">Uncertain</option><option value="unsupported_crop">Unsupported crop</option></select>
+      <select aria-label="Tracked plant" value={trackedPlantId} onChange={e => navigate(e.target.value ? "/history?plant_id="+encodeURIComponent(e.target.value) : "/history")}>
+        <option value="">All plants</option>{plants.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select></section>
     <p className="history-help">{trackedPlantId ? "Showing diagnosis results linked to this plant. Select a result to review its saved prediction and care guidance." : "Select a result to review its saved prediction and care guidance."}</p>
-    {history.isLoading ? <div className="page-loading">Loading history...</div> : filtered?.length ? <section className="history-list">{filtered.map(item => <button type="button" className="history-row history-row-button" key={item.id} onClick={() => setSelectedId(item.id)} aria-label={`View saved diagnosis for ${item.plant?.name || "plant"}`}>
-      <span className={`history-icon ${item.status}`}><Leaf /></span>
+    {history.isError ? <button className="button-secondary" onClick={() => history.refetch()}>History unavailable · Retry</button> : history.isLoading ? <div className="page-loading">Loading history...</div> : filtered?.length ? <section className="history-list">{filtered.slice(0, limit).map(item => <button type="button" className="history-row history-row-button" key={item.id} onClick={() => setSelectedId(item.id)} aria-label={`View saved diagnosis for ${item.plant?.name || "plant"}`}>
+      <PrivateImage path={`/api/v1/diagnoses/${encodeURIComponent(item.id)}/image?inline=true&thumbnail=true`} className="history-thumb" alt="Leaf preview" loadingText="" unavailableText="—" fallback={<Leaf />} />
       <span className="history-copy"><b>{diagnosisDisplayName(item)}</b><small>{item.plant?.name || "No plant linked"} · {item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}</small></span>
       <strong>{item.confidence ? `${Math.round(item.confidence * 100)}%` : "-"}</strong>
       <span className={`status-badge ${item.status}`}>{statusLabel[item.status] ?? item.status}</span>
-    </button>)}</section> : <div className="panel empty-state"><ClipboardList /><h3>No diagnosis history</h3><p>Your diagnosis results will appear here.</p></div>}
-    {selectedId && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedId(""); }}>
+    </button>)}</section> : <div className="panel empty-state"><ClipboardList /><h3>No diagnosis history</h3><p>{search || status || trackedPlantId ? "No matching diagnoses." : "Your diagnosis results will appear here."}</p></div>}
+    {filtered && filtered.length > limit && <button className="button-secondary more-results" onClick={() => setLimit(limit + 10)}>Show more</button>}
+    {selectedId && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeDetail(); }}>
       <section className="modal diagnosis-detail-modal" role="dialog" aria-modal="true" aria-labelledby="diagnosis-detail-title">
-        <div className="modal-heading"><div><p className="eyebrow">SAVED DIAGNOSIS</p><h2 id="diagnosis-detail-title">{detail ? diagnosisDisplayName(detail) : "Diagnosis details"}</h2></div><button type="button" className="icon-button" onClick={() => setSelectedId("")} aria-label="Close diagnosis details"><X /></button></div>
+        <div className="modal-heading"><div><p className="eyebrow">SAVED DIAGNOSIS</p><h2 id="diagnosis-detail-title">{detail ? diagnosisDisplayName(detail) : "Diagnosis details"}</h2></div><button type="button" className="icon-button" onClick={closeDetail} autoFocus aria-label="Close diagnosis details"><X /></button></div>
         {selectedDiagnosis.isLoading && !selectedDiagnosis.data ? <div className="page-loading">Loading diagnosis details...</div> : null}
         {selectedDiagnosis.isError ? <div className="error-box">Could not load the saved diagnosis details. The summary remains available below.</div> : null}
         {detail ? <>
@@ -535,8 +560,11 @@ function HistoryPage() {
           <div className="diagnosis-detail-meta"><span>{detail.plant?.name || "No plant linked"}</span><span className={`status-badge ${detail.status}`}>{statusLabel[detail.status] ?? detail.status}</span></div>
           <p className="muted">{detail.created_at ? new Date(detail.created_at).toLocaleString("en-US") : ""}</p>
           <div className="diagnosis-detail-confidence"><b>Confidence</b><strong>{Math.round((detail.prediction?.confidence ?? detail.confidence) * 100)}%</strong></div>
-          {detail.prediction?.top_predictions?.length ? <section className="diagnosis-detail-section"><h3>Other possible results</h3>{detail.prediction.top_predictions.map((prediction, index) => <div className="diagnosis-prediction-row" key={prediction.canonical_class_id ?? `${prediction.class}-${index}`}><span>{prediction.class.replaceAll("_", " ")}</span><b>{Math.round(prediction.confidence * 100)}%</b></div>)}</section> : null}
-          {detailGuidance?.symptoms || detail.symptoms ? <section className="diagnosis-detail-section"><h3>Symptoms</h3><p>{detailGuidance?.symptoms ?? detail.symptoms}</p></section> : null}
+          {detail.prediction?.top_predictions?.length ? <section className="diagnosis-detail-section"><h3>Top predictions</h3>{detail.prediction.top_predictions.map((prediction, index) => <div className="diagnosis-prediction-row" key={prediction.canonical_class_id ?? `${prediction.class}-${index}`}><span>{prediction.class.replace("___"," · ").replaceAll("_", " ")}</span><b>{Math.round(prediction.confidence * 100)}%</b></div>)}</section> : null}
+          {detail.symptoms ? <section className="diagnosis-detail-section"><h3>Symptoms</h3><p>{detail.symptoms}</p></section> : null}
+          {detail.cause && <section className="diagnosis-detail-section"><h3>Possible cause</h3><p>{detail.cause}</p></section>}
+          {detail.prevention && <section className="diagnosis-detail-section"><h3>Prevention</h3><p>{detail.prevention}</p></section>}
+          {detail.note && <section className="diagnosis-detail-section"><h3>Your notes</h3><p>{detail.note}</p></section>}
           {detailRecommendation ? <section className="diagnosis-detail-section"><h3>Care guidance</h3><p>{detailRecommendation}</p></section> : null}
         </> : null}
       </section>
@@ -546,67 +574,6 @@ function HistoryPage() {
 
 type Disease = { id: string; code: string; canonical_class_id?: string | null; plant: string; name: string; name_vi: string; pathogen?: string; symptoms: string; conditions: string; treatment: string; prevention: string };
 
-type DiseaseCopy = Pick<Disease, "symptoms" | "conditions" | "treatment" | "prevention">;
-
-const healthyLeafCopy: DiseaseCopy = {
-  symptoms: "No obvious leaf damage is visible.",
-  conditions: "Normal growing conditions.",
-  treatment: "Continue routine monitoring; no disease treatment is indicated.",
-  prevention: "Water consistently, maintain balanced nutrition, and remove fallen leaves.",
-};
-
-const englishDiseaseCopy: Record<string, DiseaseCopy> = {
-  apple__apple_scab: { symptoms: "Olive-brown spots appear on the leaves.", conditions: "Leaves stay wet for long periods and airflow is limited.", treatment: "Collect fallen leaves, prune the canopy, and avoid overhead watering.", prevention: "Keep the canopy open and remove fallen leaves." },
-  apple__black_rot: { symptoms: "Dark brown spots may spread from leaves to fruit.", conditions: "High humidity and wounds on leaves or fruit.", treatment: "Remove infected leaves and branches; sanitize pruning tools.", prevention: "Prune damaged branches and remove plant debris." },
-  apple__cedar_apple_rust: { symptoms: "Orange or yellow spots develop on leaves.", conditions: "Prolonged leaf wetness near alternate host plants.", treatment: "Remove severely affected leaves and reduce prolonged leaf wetness.", prevention: "Water at the base and improve spacing for airflow." },
-  apple__healthy: healthyLeafCopy,
-  blueberry__healthy: healthyLeafCopy,
-  bell_pepper__bacterial_spot: { symptoms: "Brown lesions appear; leaves may yellow and drop.", conditions: "Warm, humid weather and wet foliage.", treatment: "Remove affected leaves and follow local plant-health guidance.", prevention: "Water at the base and sanitize tools between plants." },
-  bell_pepper__healthy: healthyLeafCopy,
-  cherry__powdery_mildew: { symptoms: "White, powdery growth appears on the leaf surface.", conditions: "Humid air and poor airflow around the plant.", treatment: "Remove severely affected leaves and improve airflow.", prevention: "Avoid wetting foliage and remove fallen leaves." },
-  cherry__healthy: healthyLeafCopy,
-  corn__cercospora_leaf_spot_gray_leaf_spot: { symptoms: "Long, rectangular gray-brown lesions form between leaf veins.", conditions: "Warm, humid weather that persists over time.", treatment: "Remove heavily affected plant debris and monitor nearby leaves.", prevention: "Rotate crops and choose suitable resistant varieties." },
-  corn__common_rust: { symptoms: "Raised orange-brown pustules form on the leaves.", conditions: "Humid foliage and weather favorable to fungal growth.", treatment: "Remove severely affected leaves and monitor disease spread.", prevention: "Water at the base and rotate crops." },
-  corn__northern_leaf_blight: { symptoms: "Long, cigar-shaped brown lesions develop on leaves.", conditions: "Warm, humid weather and prolonged leaf wetness.", treatment: "Remove infected crop residue and monitor leaves for new lesions.", prevention: "Rotate crops and maintain good airflow." },
-  corn__healthy: healthyLeafCopy,
-  grape__black_rot: { symptoms: "Brown leaf spots may darken and dry out.", conditions: "High humidity and leaves that remain wet for long periods.", treatment: "Remove infected leaves and fruit, then clear plant debris.", prevention: "Improve airflow and water at the base of the vine." },
-  grape__esca_black_measles: { symptoms: "Red-brown leaf patches and dark streaks may appear.", conditions: "Older vines, pruning wounds, and fungal infection.", treatment: "Prune severely affected parts and sanitize tools.", prevention: "Avoid unnecessary wounds and inspect vines regularly." },
-  grape__leaf_blight_isariopsis_leaf_spot: { symptoms: "Brown areas spread across the leaves.", conditions: "High humidity and prolonged leaf wetness.", treatment: "Remove severely affected leaves and open the canopy.", prevention: "Avoid overhead watering and maintain airflow." },
-  grape__healthy: healthyLeafCopy,
-  orange__huanglongbing_citrus_greening: { symptoms: "Leaves show uneven yellowing with green veins; fruit may be small or misshapen.", conditions: "The disease is spread mainly by Asian citrus psyllids or infected planting material.", treatment: "Isolate suspected trees and contact your local plant-health authority for guidance.", prevention: "Use certified disease-free plants and manage psyllids according to local guidance." },
-  peach__bacterial_spot: { symptoms: "Brown spots with irregular edges appear on the leaves.", conditions: "Rain and wind can spread bacteria and damage leaf tissue.", treatment: "Remove severely affected leaves and avoid overhead watering.", prevention: "Maintain an open canopy and good airflow." },
-  peach__healthy: healthyLeafCopy,
-  potato__early_blight: { symptoms: "Brown spots with concentric rings often appear on older leaves.", conditions: "Older leaves and foliage that remains wet for long periods.", treatment: "Remove severely affected leaves and keep foliage as dry as possible.", prevention: "Rotate crops and water at the base." },
-  potato__late_blight: { symptoms: "Brown lesions can spread rapidly across leaves.", conditions: "Cool, humid weather and prolonged leaf wetness.", treatment: "Isolate severely affected plants and seek local plant-health advice.", prevention: "Reduce leaf wetness and remove infected plant debris." },
-  potato__healthy: healthyLeafCopy,
-  raspberry__healthy: healthyLeafCopy,
-  soybean__healthy: healthyLeafCopy,
-  squash__powdery_mildew: { symptoms: "White, powdery patches appear on the leaves.", conditions: "Poor airflow and humid foliage.", treatment: "Remove severely affected leaves and improve airflow.", prevention: "Avoid overhead watering and keep plants spaced apart." },
-  strawberry__leaf_scorch: { symptoms: "Purple-brown spots may spread from the edges of the leaves.", conditions: "Warm weather and leaves that remain wet for long periods.", treatment: "Remove severely affected leaves and keep foliage dry.", prevention: "Water at the base and remove fallen leaves." },
-  strawberry__healthy: healthyLeafCopy,
-  tomato__bacterial_spot: { symptoms: "Small brown spots appear; leaves may yellow and drop.", conditions: "Warm, humid weather and wet foliage.", treatment: "Remove infected leaves and avoid overhead watering.", prevention: "Sanitize tools and rotate crops." },
-  tomato__early_blight: { symptoms: "Brown spots with concentric rings often appear on older leaves.", conditions: "Older leaves and prolonged humidity.", treatment: "Remove severely affected leaves and keep foliage dry.", prevention: "Water at the base and remove fallen leaves." },
-  tomato__late_blight: { symptoms: "Fast-spreading brown lesions may develop fuzzy growth.", conditions: "Cool, humid weather and leaves that remain wet for long periods.", treatment: "Isolate severely affected plants and seek local plant-health advice.", prevention: "Reduce leaf wetness, sanitize tools, and rotate crops." },
-  tomato__leaf_mold: { symptoms: "Yellow-brown patches appear on the upper leaf surface; mold may grow underneath.", conditions: "High humidity and poor ventilation, especially in greenhouses.", treatment: "Improve ventilation and remove severely affected leaves.", prevention: "Reduce humidity and water at the base." },
-  tomato__septoria_leaf_spot: { symptoms: "Many small, round spots with dark centers develop on leaves.", conditions: "Leaves stay wet for long periods.", treatment: "Remove affected leaves and keep foliage dry.", prevention: "Clear fallen leaves and water at the base." },
-  tomato__spider_mites_two_spotted_spider_mite: { symptoms: "Yellow stippling and fine webbing may appear, often under leaves.", conditions: "Hot, dry conditions and inadequate airflow.", treatment: "Remove severely affected foliage and monitor for mites.", prevention: "Maintain moderate humidity and inspect leaves regularly." },
-  tomato__target_spot: { symptoms: "Brown spots with concentric rings develop on leaves.", conditions: "Warm, humid weather and wet foliage.", treatment: "Remove severely affected leaves and keep foliage dry.", prevention: "Water at the base and improve airflow." },
-  tomato__tomato_mosaic_virus: { symptoms: "Green-yellow mosaic patterns and distorted leaves may appear.", conditions: "The virus can spread through contaminated tools or infected plants.", treatment: "Isolate suspected plants and seek local plant-health advice.", prevention: "Sanitize tools and use healthy planting material." },
-  tomato__tomato_yellow_leaf_curl_virus: { symptoms: "Leaves yellow and curl; shoots may become stunted.", conditions: "The virus is transmitted by whiteflies.", treatment: "Isolate suspected plants and manage whiteflies.", prevention: "Use insect screening and follow local vector-control guidance." },
-  tomato__healthy: healthyLeafCopy,
-};
-
-const fallbackDiseaseCopy: DiseaseCopy = {
-  symptoms: "No English symptom description is available yet.",
-  conditions: "Conditions depend on the plant and disease.",
-  treatment: "Remove heavily affected leaves and follow local plant-health guidance.",
-  prevention: "Maintain airflow, water at the base, and monitor the plant regularly.",
-};
-
-function getEnglishDiseaseCopy(canonicalClassId?: string | null) {
-  return canonicalClassId ? englishDiseaseCopy[canonicalClassId] : undefined;
-}
-
 function diseaseDisplayName(disease: Disease) {
   if (disease.name) return disease.name;
   const words = disease.code.split("__").pop()?.replace(/_/g, " ");
@@ -615,7 +582,7 @@ function diseaseDisplayName(disease: Disease) {
 
 function DiseaseGuidance({ disease }: { disease: Disease }) {
   const [expanded, setExpanded] = useState(false);
-  const copy = getEnglishDiseaseCopy(disease.canonical_class_id) ?? fallbackDiseaseCopy;
+  const copy = disease;
   const panelId = `disease-guidance-${disease.id}`;
   return <section className={`disease-guidance ${expanded ? "expanded" : ""}`}>
     <button className="disease-guidance-toggle" type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)}>
@@ -649,18 +616,20 @@ function DiseaseSample({ disease }: { disease: Disease }) {
 function DiseasesPage() {
   const [search, setSearch] = useState("");
   const [plant, setPlant] = useState("");
-  const diseases = useQuery({ queryKey: ["diseases", search, plant], queryFn: () => apiRequest<Disease[]>(`/api/v1/diseases${search ? `?search=${encodeURIComponent(search)}${plant ? `&plant=${encodeURIComponent(plant)}` : ""}` : plant ? `?plant=${encodeURIComponent(plant)}` : ""}`) });
   const catalog = useQuery({ queryKey: ["disease-catalog"], queryFn: () => apiRequest<Disease[]>("/api/v1/diseases") });
+  const diseases = (catalog.data ?? []).filter(d => (!plant || plant === d.plant) &&
+    [d.name, d.pathogen, d.code, d.plant].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   const plants = Array.from(new Set((catalog.data ?? []).map(item => item.plant))).sort();
   return <>
     <PageHeading eyebrow="PLANT KNOWLEDGE" title="Disease library" />
     <section className="library-summary">
-      <div className="library-summary-card"><span className="library-summary-icon library-summary-diseases"><Bug size={20} /></span><span className="library-summary-copy"><b>{catalog.data?.length ?? "-"}</b><span>diseases in library</span></span></div>
+      <div className="library-summary-card"><span className="library-summary-icon library-summary-diseases"><Bug size={20} /></span><span className="library-summary-copy"><b>{catalog.data?.length ?? "-"}</b><span>library entries</span></span></div>
       <div className="library-summary-card"><span className="library-summary-icon library-summary-species"><Sprout size={20} /></span><span className="library-summary-copy"><b>{plants.length}</b><span>plant species</span></span></div>
     </section>
-    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search diseases..." /></label><select value={plant} onChange={e => setPlant(e.target.value)}><option value="">All plant types</option>{plants.map(item => <option key={item} value={item}>{item}</option>)}</select></section>
-    {diseases.isLoading ? <div className="page-loading">Loading library...</div> : diseases.data?.length ? <section className="disease-grid">{diseases.data.map(disease => {
-      const copy = getEnglishDiseaseCopy(disease.canonical_class_id) ?? fallbackDiseaseCopy;
+    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search diseases..." /></label><select aria-label="Plant type" value={plant} onChange={e => setPlant(e.target.value)}><option value="">All plant types</option>{plants.map(item => <option key={item} value={item}>{item}</option>)}</select></section>
+    <p className="history-help">{diseases.length} of {catalog.data?.length ?? 0} entries</p>
+    {catalog.isError ? <button className="button-secondary" onClick={() => catalog.refetch()}>Library unavailable · Retry</button> : catalog.isLoading ? <div className="page-loading">Loading library...</div> : diseases.length ? <section className="disease-grid">{diseases.map(disease => {
+      const copy = disease;
       return <article className="disease-card" key={disease.id}>
         <DiseaseSample disease={disease} />
         <p className="eyebrow">{disease.plant}</p>

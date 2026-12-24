@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request,
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from PIL import Image, ImageStat, UnidentifiedImageError
+from PIL import ImageOps, Image, ImageStat, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from app.security import create_token, decode_token, hash_password, verify_password
@@ -36,6 +36,7 @@ from app.services.storage import (
     save_private_image,
     storage_configuration_errors,
 )
+from app.catalog import history_guidance, CATALOG, BY_CODE
 from app.taxonomy import annotate_disease_record, supported_plants, taxonomy
 from app.storage import DATABASE_URL, connection, decode_json, init_db, row_dict
 
@@ -178,6 +179,8 @@ async def lifespan(application: FastAPI):
     # kiểm tra nơi lưu ảnh và nạp model trước khi nhận request.
     logger.info("startup_started app_env=%s", APP_ENV)
     configuration_errors = []
+    if APP_ENV != "test" and os.getenv("SECRET_KEY", "").strip() in {"", "change-me-in-production"}:
+        configuration_errors.append("Set a private SECRET_KEY in the backend environment.")
     if APP_ENV != "test" and not DATABASE_URL:
         configuration_errors.append("DATABASE_URL is missing; configure the PostgreSQL connection string from Supabase Dashboard > Connect")
     elif APP_ENV != "test" and not DATABASE_URL.startswith(("postgresql://", "postgres://")):
@@ -304,20 +307,29 @@ def audit(db: Any, actor_id: str, action: str, target_type: str, target_id: str 
 
 def diagnosis_history_payload(row: dict[str, Any]) -> dict[str, Any]:
     classes = taxonomy()
-    class_item = classes["class_by_id"].get(row.get("canonical_class_id") or "")
+    key = row.get("canonical_class_id")
+    if not key and row["status"] in {"healthy", "diagnosed", "disease_detected"}:
+        key = BY_CODE.get(row.get("disease_code"))
+        if not key:
+            candidate = classes["class_by_label"].get(row.get("disease_code"))
+            if candidate:
+                key = candidate["canonical_class_id"]
+        if key:
+            row = {**row, "canonical_class_id": key}
+    class_item = classes["class_by_id"].get(key)
     top_predictions = row.get("top_predictions", [])
     if isinstance(top_predictions, str):
         top_predictions = decode_json(top_predictions)
     if class_item:
         model_label = class_item["model_label"]
         crop_name, disease_name = DiagnosisService._split_label(model_label)
-        plant_record = classes["plant_by_id"].get(class_item["plant_id"], {})
+        disease_name = CATALOG.get(key, {}).get("name", disease_name)
         plant_vi = next((item["name"] for item in SUPPORTED_PLANT_SPECIES if item["plant_id"] == class_item["plant_id"]), crop_name)
     else:
         crop_name, disease_name = row.get("plant", "Unknown"), row.get("disease_code", "Uncertain")
-        plant_record, plant_vi = {}, crop_name
+        plant_vi = crop_name
     if row.get("status") in {"uncertain", "unknown_disease", "unsupported_crop"}:
-        disease_name = "Chưa xác định"
+        disease_name = "Unsupported crop" if row["status"] == "unsupported_crop" else "Uncertain"
     return {
         "id": row["id"], "diagnosis_id": row["id"], "status": row["status"],
         "canonical_class_id": row.get("canonical_class_id"),
@@ -335,7 +347,7 @@ def diagnosis_history_payload(row: dict[str, Any]) -> dict[str, Any]:
             "disease_id": row.get("disease_id") or (class_item or {}).get("disease_id"),
         },
         "prediction": {"status": row["status"], "confidence": row["confidence"], "top_predictions": top_predictions},
-        "recommendation": row["recommendation"], "severity": row["severity"],
+        **history_guidance(row), "note": row.get("note"), "severity": row["severity"],
         "created_at": row["created_at"],
     }
 
@@ -490,7 +502,9 @@ def plant_catalog_detail(plant_id: str) -> dict[str, Any]:
 def create_plant(payload: PlantRequest, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     allowed = {item["id"].lower() for item in SUPPORTED_PLANT_SPECIES}
     if payload.species.lower() not in allowed:
-        raise HTTPException(422, "Loài cây chưa nằm trong 13 loài đã huấn luyện")
+        raise HTTPException(422, "Select a supported plant species.")
+    if payload.image_path:
+        raise HTTPException(422, "Use the plant photo upload endpoint.")
     item_id = str(uuid.uuid4())
     with connection() as db:
         db.execute("INSERT INTO plants VALUES (?,?,?,?,?,?,?,?,?,?,?)", (item_id, user["id"], payload.name, payload.species, payload.variety, payload.started_at, payload.location, payload.notes, payload.image_path, "active", now()))
@@ -514,10 +528,13 @@ def get_plant(plant_id: str, user: dict[str, Any] = Depends(current_user)) -> di
 def update_plant(plant_id: str, payload: PlantRequest, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     allowed = {item["id"].lower() for item in SUPPORTED_PLANT_SPECIES}
     if payload.species.lower() not in allowed:
-        raise HTTPException(422, "Loài cây chưa nằm trong 13 loài đã huấn luyện")
+        raise HTTPException(422, "Select a supported plant species.")
     with connection() as db:
-        owned(db, "plants", plant_id, user["id"])
-        db.execute("UPDATE plants SET name=?,species=?,variety=?,started_at=?,location=?,notes=?,image_path=? WHERE id=?", (*payload.model_dump().values(), plant_id))
+        plant = owned(db, "plants", plant_id, user["id"])
+        if payload.image_path and payload.image_path != plant["image_path"]:
+            raise HTTPException(422, "Use the plant photo upload endpoint.")
+        db.execute("UPDATE plants SET name=?,species=?,variety=?,started_at=?,location=?,notes=? WHERE id=?",
+                   (payload.name, payload.species, payload.variety, payload.started_at, payload.location, payload.notes, plant_id))
         audit(db, user["id"], "plant.updated", "plant", plant_id)
         return owned(db, "plants", plant_id, user["id"])
 
@@ -563,7 +580,7 @@ def plant_image(plant_id: str, inline: bool = Query(False), user: dict[str, Any]
     with connection() as db:
         plant = owned(db, "plants", plant_id, user["id"])
     key = plant.get("image_path")
-    if not key:
+    if not key or not key.startswith(f"users/{user['id']}/plants/{plant_id}/"):
         raise HTTPException(404, "Plant image not found")
     if inline:
         return Response(
@@ -732,22 +749,41 @@ def diagnosis_detail(diagnosis_id: str, user: dict[str, Any] = Depends(current_u
 
 
 @app.get("/api/v1/diagnoses/{diagnosis_id}/image")
-def diagnosis_image(diagnosis_id: str, inline: bool = Query(False), user: dict[str, Any] = Depends(current_user)) -> Response:
+def diagnosis_image(diagnosis_id: str, thumbnail: bool = Query(False), inline: bool = Query(False), user: dict[str, Any] = Depends(current_user)) -> Response:
     with connection() as db:
-        owned(db, "diagnoses", diagnosis_id, user["id"])
+        diagnosis = owned(db, "diagnoses", diagnosis_id, user["id"])
         image = row_dict(db.execute(
             "SELECT storage_key,filename FROM diagnosis_images WHERE diagnosis_id=? AND user_id=?",
             (diagnosis_id, user["id"]),
         ).fetchone())
-    if not image:
+    if not image and diagnosis.get("image_path"):
+        image = {"storage_key": diagnosis["image_path"], "filename": diagnosis.get("filename")}
+    if not image or not image["storage_key"].startswith(f"users/{user['id']}/diagnoses/"):
         raise HTTPException(404, "Diagnosis image not found")
     key = image["storage_key"]
-    if inline:
-        return Response(
-            content=read_private_image(key),
-            media_type=mimetypes.guess_type(image.get("filename") or key)[0] or "application/octet-stream",
-            headers={"Cache-Control": "private, no-store"},
-        )
+    if inline or thumbnail:
+        try:
+            payload = read_private_image(key)
+        except RuntimeError as exc:
+            raise HTTPException(503, "Could not retrieve the saved photo.") from exc
+        media = mimetypes.guess_type(image.get("filename") or key)[0]
+        if thumbnail:
+            try:
+                with Image.open(io.BytesIO(payload)) as source:
+                    source.thumbnail((160, 160))
+                    output = io.BytesIO()
+                    ImageOps.exif_transpose(source).convert("RGB").save(output, "JPEG", quality=82)
+                    payload, media = output.getvalue(), "image/jpeg"
+            except (ValueError, OSError) as exc:
+                raise HTTPException(422, "Photo preview unavailable.") from exc
+        elif payload.startswith(b"\xff\xd8"):
+            media = "image/jpeg"
+        elif payload.startswith(b"\x89PNG"):
+            media = "image/png"
+        elif payload[8:12] == b"WEBP":
+            media = "image/webp"
+        return Response(content=payload, media_type=media if media in {"image/png", "image/webp", "image/jpeg"} else "application/octet-stream",
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
     local_path = local_image_path(key)
     if local_path:
         return FileResponse(local_path)
@@ -794,7 +830,7 @@ def diagnosis_explanation(diagnosis_id: str, user: dict[str, Any] = Depends(curr
         return {
             "available": False,
             "method": "not_available",
-            "message": "Không tạo heatmap khi model không đưa ra kết luận lớp đủ tin cậy.",
+            "message": "A heatmap requires a confident prediction.",
         }
     if not image_row:
         raise HTTPException(404, "Private diagnosis image not found")
@@ -812,8 +848,12 @@ def diagnosis_explanation(diagnosis_id: str, user: dict[str, Any] = Depends(curr
 def diseases(search: str | None = None, plant: str | None = None, _: dict[str, Any] | None = Depends(lambda: None)) -> list[dict[str, Any]]:
     with connection() as db:
         rows = [dict(r) for r in db.execute("SELECT * FROM diseases ORDER BY name")]
+    if any(r["code"] == "orange_citrus_greening" for r in rows):
+        rows = [r for r in rows if r["code"] != "orange_hlb"]
+    rows = [annotate_disease_record(row) for row in rows]
     if search:
-        rows = [r for r in rows if search.lower() in (r["name"] + r["name_vi"] + r["code"]).lower()]
+        rows = [r for r in rows if search.strip().lower() in
+                " ".join((r["name"], r["code"], r["plant"], r["pathogen"] or "")).lower()]
     if plant:
         aliases = {
             "pepper": {"pepper", "pepper, bell", "bell pepper"},
@@ -826,7 +866,7 @@ def diseases(search: str | None = None, plant: str | None = None, _: dict[str, A
             if r["plant"].lower() in wanted
             or plant.lower() in r["plant"].lower()
         ]
-    return [annotate_disease_record(row) for row in rows]
+    return rows
 
 
 @app.get("/api/v1/diseases/search")
@@ -868,7 +908,7 @@ def analytics_for(user_id: str) -> dict[str, Any]:
         total_plants = count_row["count"]
         rows = [dict(r) for r in db.execute("SELECT * FROM diagnoses WHERE user_id=? ORDER BY created_at DESC", (user_id,))]
     healthy = sum(r["status"] == "healthy" for r in rows)
-    return {"total_plants": total_plants, "total_predictions": len(rows), "healthy_plants": healthy, "diseased_plants": len(rows) - healthy, "recent_diagnoses": [diagnosis_history_payload(row) for row in rows[:10]], "class_distribution": {k: sum(x["canonical_class_id"] == k for x in rows) for k in sorted({x["canonical_class_id"] for x in rows if x.get("canonical_class_id")})}}
+    return {"total_plants": total_plants, "total_predictions": len(rows), "healthy_plants": healthy, "diseased_plants": sum(r["status"] in {"diagnosed", "disease_detected"} for r in rows), "recent_diagnoses": [diagnosis_history_payload(row) for row in rows[:10]], "class_distribution": {k: sum(x["canonical_class_id"] == k for x in rows) for k in sorted({x["canonical_class_id"] for x in rows if x.get("canonical_class_id")})}}
 
 
 @app.get("/api/v1/analytics")

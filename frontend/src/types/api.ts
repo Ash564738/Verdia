@@ -52,6 +52,7 @@ export type Diagnosis = {
   symptoms?: string;
   cause?: string;
   prevention?: string;
+  note?: string | null;
   recommendation: string;
   health_assessment?: {
     status: string;

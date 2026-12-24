@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.catalog import CATALOG, FALLBACK, UNSUPPORTED
 import base64
 import hashlib
 import io
@@ -350,64 +351,9 @@ class DiagnosisService:
         record = {"label": label, "confidence": confidence}
         self._predictions.append(record)
         plant_name, disease_name = self._split_label(label)
-        disease_key = disease_name.lower()
-        # Model vừa chọn tên lớp. Bảng này chỉ đổi một số tên bệnh thành câu
-        # giải thích/khuyến nghị dễ đọc; những câu này không được model học
-        # và không ảnh hưởng tới điểm dự đoán.
-        disease_info = {
-            "bacterial": {
-                "name_vi": "Bệnh đốm vi khuẩn",
-                "symptoms": "Vết ướt nâu/xám, có thể lan nhanh và làm lá héo.",
-                "cause": "Vi khuẩn phát triển mạnh trong điều kiện ấm, ẩm và lá bị thương.",
-                "treatment": "Cách ly lá/cây nghi bệnh, loại bỏ lá nặng, vệ sinh dụng cụ và tham khảo cán bộ chuyên môn về biện pháp khuyến cáo địa phương.",
-                "prevention": "Tưới vào gốc, tránh tưới làm lá ướt, luân canh và chọn giống phù hợp.",
-            },
-            "blight": {
-                "name_vi": "Bệnh cháy lá/đốm lá",
-                "symptoms": "Vết nâu/sẫm màu lan trên lá, lá già có thể bị tổn thương trước.",
-                "cause": "Thường liên quan nấm hoặc vi khuẩn và điều kiện lá ẩm kéo dài.",
-                "treatment": "Loại bỏ lá bị bệnh nặng bằng dụng cụ sạch, giữ tán lá thông thoáng và theo dõi diễn tiến.",
-                "prevention": "Giữ lá khô, tránh tưới lên lá và kiểm tra cây định kỳ.",
-            },
-            "mildew": {
-                "name_vi": "Bệnh phấn/trắng phấn",
-                "symptoms": "Vùng trắng hoặc bạc trên lá, sau đó lá có thể vàng và rụng.",
-                "cause": "Nấm phát triển trong môi trường ẩm và thông thoáng kém.",
-                "treatment": "Loại bỏ lá nặng bệnh, tăng thông thoáng và theo dõi; tham khảo chuyên gia trước khi dùng hóa chất.",
-                "prevention": "Không tưới lên lá, tách gốc cây đủ khoảng cách và vệ sinh lá rụng.",
-            },
-            "rust": {
-                "name_vi": "Bệnh gỉ sắt",
-                "symptoms": "Đốm màu cam/vàng nâu trên mặt lá.",
-                "cause": "Nấm gỉ phát triển khi lá ẩm kéo dài.",
-                "treatment": "Loại bỏ lá bị nặng, tránh để lá ướt lâu và theo dõi lại sau vài ngày.",
-                "prevention": "Tưới gốc, tăng thông thoáng và luân canh cây trồng.",
-            },
-            "mosaic": {
-                "name_vi": "Bệnh khảm/đốm virus",
-                "symptoms": "Mảng xanh-vàng xen kẽ, lá biến dạng hoặc còi cọc.",
-                "cause": "Thường do virus và có thể lây qua côn trùng hoặc dụng cụ.",
-                "treatment": "Cách ly cây nghi nhiễm, loại bỏ tàn dư và kiểm soát côn trùng mang bệnh.",
-                "prevention": "Vệ sinh dụng cụ, dùng cây giống khỏe và kiểm soát tuyến trùng/rệp.",
-            },
-            "healthy": {
-                "name_vi": "Lá khỏe mạnh",
-                "symptoms": "Không phát hiện dấu hiệu tổn thương rõ ràng trên vùng lá đã phân tích.",
-                "cause": "Không phát hiện lớp bệnh trong dự đoán của mô hình.",
-                "treatment": "Tiếp tục chăm sóc bình thường và chụp lại nếu lá xuất hiện biểu hiện mới.",
-                "prevention": "Duy trì tưới đúng, dinh dưỡng cân bằng, thông thoáng và vệ sinh lá rụng.",
-            },
-        }
-        matched = next((info for key, info in disease_info.items() if key in disease_key), None)
-        if matched is None:
-            # Lớp chưa có mẫu diễn giải cụ thể sẽ nhận lời khuyên thận trọng chung.
-            matched = {
-                "name_vi": disease_name or "Chưa xác định",
-                "symptoms": "Mô hình phát hiện một lớp bệnh trong tập dữ liệu huấn luyện.",
-                "cause": "Nguyên nhân cụ thể cần xác nhận bởi người có chuyên môn.",
-                "treatment": "Không tự dùng hóa chất; cách ly lá nghi bệnh và tham khảo cán bộ chuyên môn.",
-                "prevention": "Theo dõi lá mới, giữ ẩm độ phù hợp và vệ sinh dụng cụ.",
-            }
+        class_id = self._class_registry.get(label, {}).get("canonical_class_id")
+        matched = CATALOG.get(class_id, FALLBACK)
+        disease_name = matched.get("name", disease_name)
         supported_crops = {
             "Apple", "Bell Pepper", "Blueberry", "Cherry", "Corn", "Orange",
             "Grape", "Peach", "Potato", "Raspberry", "Soybean",
@@ -484,10 +430,10 @@ class DiagnosisService:
                 "disease_id": self._class_registry.get(label, {}).get("disease_id") if not uncertain and status != "unsupported_crop" else None,
                 "code": "uncertain" if uncertain else disease_code,
                 "name": "Uncertain" if uncertain else disease_name,
-                "name_vi": "Chưa xác định" if uncertain else matched["name_vi"],
+                "name_vi": "Uncertain" if uncertain else disease_name,
             },
             "symptoms": "Cannot confirm disease symptoms from this image." if uncertain else matched["symptoms"],
-            "cause": "Unknown; retake a clearer image or consult a plant specialist." if uncertain else matched["cause"],
+            "cause": "Unknown; retake a clearer image or consult a plant specialist." if uncertain else matched["conditions"],
             "prevention": "Monitor the plant and retake a clear leaf photo; do not apply disease-specific treatment yet." if uncertain else matched["prevention"],
             "expected_species": expected_species,
             "model_top_species": global_plant if self._model is not None else None,
@@ -496,7 +442,7 @@ class DiagnosisService:
                 "status": "healthy" if status == "healthy" else "disease_detected" if status == "diagnosed" else "needs_review",
                 "risk": "none" if status == "healthy" else "unassessed",
                 "confidence": round(confidence, 4),
-                "scope": "Chỉ đánh giá vùng lá trên ảnh, không xác định sức khỏe rễ, dinh dưỡng đất hoặc cả cây.",
+                "scope": "Only the visible leaf area was analyzed. Root, soil and whole-plant health remain unknown.",
             },
             "status": status,
             "prediction": prediction,
@@ -504,14 +450,16 @@ class DiagnosisService:
             "explainability": explainability,
         }
         if status == "unsupported_crop":
-            response["message"] = "Loại cây này chưa nằm trong phạm vi hỗ trợ của mô hình."
+            response.update(message="This crop is outside the supported classes.",
+                            recommendation=UNSUPPORTED, symptoms=None, cause=None, prevention=None,
+                            disease={"code": "unsupported_crop", "name": "Unsupported crop",
+                                     "name_vi": "Unsupported crop", "canonical_class_id": None})
         elif status == "uncertain":
             response["message"] = (
-                f"Bạn chọn {expected_species}, nhưng mô hình đang nghiêng về {global_plant}. "
-                "Kết quả dưới đây chỉ là các lớp trong loài đã chọn; hãy kiểm tra lại loài và chụp ảnh lá rõ hơn."
-                if crop_mismatch else "Mô hình chưa đủ tin cậy để đưa ra kết luận."
+                f"You selected {expected_species}, but the image looks closer to {global_plant}. "
+                "Check the species and retake the photo."
+                if crop_mismatch else "Confidence is too low for a diagnosis."
             )
-        logger.info("diagnosis_predict_completed request_id=%s expected_species=%s model_top_species=%s species_mismatch=%s status=%s label=%s plant=%s disease=%s confidence=%.6f threshold=%.6f top_k=%s duration_ms=%.2f", request_id, expected_species or "none", global_plant if self._model is not None else "none", crop_mismatch if self._model is not None else False, status, label, display_plant, disease_name, confidence, self._confidence_threshold, top_predictions, (time.perf_counter() - started) * 1000)
         return response
 
     def require_model(self) -> None:

@@ -62,6 +62,10 @@ export type ApiDiagnosis = {
   confidence?: number;
   created_at?: string;
   message?: string;
+  symptoms?: string;
+  cause?: string;
+  prevention?: string;
+  note?: string | null;
   recommendation?: string;
   plant?: { name?: string; name_vi?: string };
   disease?: {

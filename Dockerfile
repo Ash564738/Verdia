@@ -8,6 +8,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+COPY frontend/public/disease-samples ./frontend/public/disease-samples
 COPY models ./models
 COPY scripts ./scripts
 COPY migrations ./migrations

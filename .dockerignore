@@ -8,3 +8,11 @@ data/*
 data/registry/*
 !data/registry/*.csv
 !data/registry/*.json
+
+.env
+.env.*
+**/.env
+**/node_modules
+**/dist
+mobile
+.git

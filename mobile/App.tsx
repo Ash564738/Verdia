@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {
+  AppState,
   Animated,
   ActivityIndicator,
   Alert,
@@ -76,7 +77,7 @@ const tabs: TabItem[] = [
   { key: "care", label: "Care schedule", icon: "water-outline", activeIcon: "water" },
   { key: "diagnose", label: "Diagnosis", icon: "camera-outline", activeIcon: "camera" },
   { key: "notifications", label: "Notifications", icon: "notifications-outline", activeIcon: "notifications" },
-  { key: "diseases", label: "Diseases", icon: "medkit-outline", activeIcon: "medkit" },
+  { key: "diseases", label: "Disease library", icon: "medkit-outline", activeIcon: "medkit" },
   { key: "profile", label: "Profile", icon: "person-outline", activeIcon: "person" },
 ];
 const primaryTabKeys = new Set<Tab>(["plants", "history", "home", "care"]);
@@ -87,6 +88,7 @@ export default function App() {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [tab, setTab] = useState<Tab>("home");
   const [diagnosisPlantId, setDiagnosisPlantId] = useState("");
+  const [recent, setRecent] = useState<HistoryItem | null>(null);
   const [historyPlantId, setHistoryPlantId] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -140,11 +142,18 @@ export default function App() {
     };
   }, []);
 
+  const loadVersion = useRef(0);
   useEffect(() => {
-    if (token) void loadWorkspace(token);
+    if (!token) return;
+    void loadWorkspace(token);
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") void loadWorkspace(token);
+    });
+    return () => { subscription.remove(); loadVersion.current++; };
   }, [token]);
 
   async function loadWorkspace(sessionToken: string) {
+    const version = ++loadVersion.current;
     setLoading(true);
     setNotificationsLoading(true);
     setNotificationError("");
@@ -159,6 +168,7 @@ export default function App() {
       apiRequest<Reminder[]>("/api/v1/reminders", sessionToken),
       apiRequest<NotificationItem[]>("/api/v1/notifications", sessionToken),
     ]);
+    if (version !== loadVersion.current) return;
     if (results[0].status === "fulfilled") setDashboard(results[0].value);
     if (results[1].status === "fulfilled") setPlants(results[1].value);
     if (results[2].status === "fulfilled") setHistory(results[2].value);
@@ -177,9 +187,7 @@ export default function App() {
     );
     if (failed) {
       if (failed.reason instanceof ApiError && failed.reason.status === 401) {
-        await SecureStore.deleteItemAsync(TOKEN_KEY);
-        setToken("");
-        setUser(null);
+        await logout();
         setError("Your session has expired. Please log in again.");
       } else {
         setError(errorMessage(failed.reason));
@@ -210,6 +218,9 @@ export default function App() {
   }
 
   async function logout() {
+    loadVersion.current++;
+    setHistoryPlantId("");
+    setRecent(null);
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     setToken("");
     setUser(null);
@@ -303,13 +314,14 @@ export default function App() {
           <Text style={styles.bannerErrorText}>{error}</Text>
         </Pressable>
       ) : null}
-      <ScrollView
+      <ScrollView key={tab}
         style={styles.content}
         contentContainerStyle={styles.contentContainer}
         keyboardShouldPersistTaps="handled"
       >
         {tab === "home" && (
           <HomeScreen
+            onOpen={item => { setHistoryPlantId(""); setRecent(item); setTab("history"); }}
             user={user}
             dashboard={dashboard}
             history={history}
@@ -328,6 +340,7 @@ export default function App() {
         )}
         {tab === "history" && (
           <HistoryScreen
+            initialItem={recent}
             token={token}
             history={history}
             plants={plants}
@@ -347,7 +360,7 @@ export default function App() {
               setTab("diagnose");
             }}
             onViewHistory={(plantId) => {
-              setHistoryPlantId(plantId);
+              setRecent(null); setHistoryPlantId(plantId);
               setTab("history");
             }}
             onChanged={() => void loadWorkspace(token)}
@@ -485,7 +498,8 @@ export default function App() {
                   accessibilityLabel={item.label}
                   accessibilityState={{ selected: tab === item.key }}
                   onPress={() => {
-                    setTab(item.key);
+                    if (item.key === "history") { setRecent(null); setHistoryPlantId(""); }
+              setTab(item.key);
                     setMenuOpen(false);
                     setError("");
                   }}
@@ -524,6 +538,7 @@ export default function App() {
             accessibilityHint={`Open ${item.label}`}
             accessibilityState={{ selected: tab === item.key }}
             onPress={() => {
+              if (item.key === "history") { setRecent(null); setHistoryPlantId(""); }
               setTab(item.key);
               setMenuOpen(false);
               setNotificationsOpen(false);
@@ -648,7 +663,7 @@ function AuthScreen({
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.authMark}>🌱</Text>
-          <Text style={styles.brand}>SMART PLANT CARE AI</Text>
+          <Text style={styles.brand}>VERDIA</Text>
           <Text style={styles.authTitle}>
             {register ? "Create your account" : "Smart plant care"}
           </Text>
@@ -708,6 +723,7 @@ function AuthScreen({
 }
 
 function HomeScreen({
+  onOpen,
   user,
   dashboard,
   history,
@@ -718,6 +734,7 @@ function HomeScreen({
   dashboard: Dashboard | null;
   history: HistoryItem[];
   loading: boolean;
+  onOpen: (item: HistoryItem) => void;
   onDiagnose: () => void;
 }) {
   return (
@@ -737,7 +754,7 @@ function HomeScreen({
       </View>
       <SectionTitle title="Recent diagnoses" />
       {history.slice(0, 3).map((item) => (
-        <DiagnosisCard key={item.id} item={item} />
+        <Pressable accessibilityRole="button" key={item.id} onPress={() => onOpen(item)}><DiagnosisCard item={item} /></Pressable>
       ))}
       {!history.length && !loading ? (
         <EmptyState text="No diagnoses yet. Take your first leaf photo to get started." />
@@ -830,7 +847,7 @@ function DiagnosisScreen({
 
   return (
     <View>
-      <Text style={styles.eyebrow}>AI DISEASE DETECTION</Text>
+      <Text style={styles.eyebrow}>LEAF CHECK</Text>
       <Text style={styles.screenTitle}>Leaf analysis</Text>
       <Text style={styles.bodyText}>
         Take a clear photo of the affected area. JPG, PNG, or WEBP files up to 10 MB are supported.
@@ -847,13 +864,16 @@ function DiagnosisScreen({
       <SectionTitle title="Expected plant species (optional)" />
       <SelectDropdown
         value={selectedSpecies}
-        placeholder="Let AI identify it"
+        placeholder="Detect automatically"
         accessibilityLabel="Expected plant species"
         options={[
-          { label: "Let AI identify it", value: "" },
-          ...species.map((item) => ({ label: item.name, value: item.id })),
+          { label: "Detect automatically", value: "" },
+          ...species.map((item) => ({ label: item.name_en || item.name, value: item.id })),
         ]}
-        onChange={setSelectedSpecies}
+        onChange={value => {
+          setSelectedSpecies(value);
+          if (plants.find(p => p.id === selectedPlant)?.species !== value) setSelectedPlant("");
+        }}
       />
       {plants.length ? (
         <>
@@ -885,7 +905,7 @@ function DiagnosisScreen({
       />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <PrimaryButton
-        label={busy ? "Analyzing..." : "Analyze with AI"}
+        label={busy ? "Analyzing..." : "Analyze leaf"}
         onPress={() => void submit()}
         disabled={!photo || busy}
       />
@@ -904,7 +924,7 @@ function DiagnosisResult({ result }: { result: ApiDiagnosis }) {
     <View style={styles.resultCard}>
       <Text style={styles.eyebrow}>RESULT</Text>
       <Text style={styles.resultTitle}>
-        {result.disease?.name || result.disease?.name_vi || diagnosisStatus(result.status)}
+        {result.disease?.name || diagnosisStatus(result.status)}
       </Text>
       <Text style={styles.bodyText}>
         Status: {diagnosisStatus(result.status)} · Confidence{" "}
@@ -913,21 +933,17 @@ function DiagnosisResult({ result }: { result: ApiDiagnosis }) {
       {result.message ? <Text style={styles.bodyText}>{result.message}</Text> : null}
       {result.prediction?.top_predictions?.map((prediction, index) => (
         <Text key={`${prediction.class}-${index}`} style={styles.listText}>
-          {index + 1}. {prediction.class} —{" "}
+          {index + 1}. {prediction.class.replace("___", " · ").replaceAll("_", " ")} —{" "}
           {Math.round(prediction.confidence * 100)}%
         </Text>
       ))}
-      {result.recommendation ? (
-        <>
-          <SectionTitle title="Recommendations" />
-          <Text style={styles.bodyText}>{result.recommendation}</Text>
-        </>
-      ) : null}
+      <Guidance item={result} />
     </View>
   );
 }
 
 function HistoryScreen({
+  initialItem,
   token,
   history,
   plants,
@@ -938,9 +954,14 @@ function HistoryScreen({
   history: HistoryItem[];
   plants: ApiPlant[];
   loading: boolean;
+  initialItem: HistoryItem | null;
   initialPlantId: string;
 }) {
-  const [selected, setSelected] = useState<HistoryItem | null>(null);
+  const [selected, setSelected] = useState<HistoryItem | null>(initialItem);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [limit, setLimit] = useState(10);
+
   const [plantFilter, setPlantFilter] = useState(initialPlantId);
   const [detail, setDetail] = useState<HistoryItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -976,40 +997,38 @@ function HistoryScreen({
     };
   }, [selected, token]);
 
+  useEffect(() => setLimit(10), [search, status, plantFilter]);
   const filteredHistory = history.filter(
-    (item) => !plantFilter || item.tracked_plant_id === plantFilter,
+    item => (!plantFilter || item.tracked_plant_id === plantFilter)
+      && (!status || status === item.status)
+      && [item.plant?.name, item.disease?.name, item.note, plants.find(p => p.id === item.tracked_plant_id)?.name]
+        .join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const filteredPlant = plants.find((plant) => plant.id === plantFilter)?.name;
-
   return (
     <View>
       <Text style={styles.screenTitle}>Diagnosis history</Text>
-      <Text style={styles.hint}>Tap a result to review its saved prediction and care guidance.</Text>
-      {plantFilter ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setPlantFilter("")}
-          style={styles.historyFilter}
-        >
-          <Text style={styles.historyFilterText}>
-            Showing {filteredPlant || "plant"} · Clear filter
-          </Text>
-          <Ionicons name="close-circle" size={17} color={palette.green} />
-        </Pressable>
-      ) : null}
+      <Field label="Search by plant, disease or note" value={search} onChangeText={setSearch} />
+      <SelectDropdown value={status} accessibilityLabel="Status" placeholder="All statuses"
+        options={[{label:"All statuses", value:""}, ...["diagnosed","healthy","uncertain","unsupported_crop"].map(value => ({value,label:diagnosisStatus(value)}))]}
+        onChange={setStatus} />
+      {plants.length || plantFilter ? <SelectDropdown value={plantFilter} accessibilityLabel="Tracked plant" placeholder="All plants"
+        options={[{label:"All plants",value:""}, ...plants.map(p => ({label:p.name,value:p.id}))]}
+        onChange={setPlantFilter} /> : null}
+      <Text style={styles.hint}>{filteredHistory.length} results</Text>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
-      {filteredHistory.map((item) => (
+      {filteredHistory.slice(0, limit).map((item) => (
         <Pressable
           key={item.id}
           accessibilityRole="button"
-          accessibilityLabel={`View saved diagnosis for ${item.plant?.name || item.plant?.name_vi || "plant"}`}
+          accessibilityLabel={`View saved diagnosis for ${item.plant?.name || "plant"}`}
           onPress={() => setSelected(item)}
         >
-          <DiagnosisCard item={item} />
+          <DiagnosisCard item={item} token={token} />
         </Pressable>
       ))}
+      {filteredHistory.length > limit && <SecondaryButton label="Show more" onPress={() => setLimit(limit + 10)} />}
       {!filteredHistory.length && !loading ? (
-        <EmptyState text={plantFilter ? "No diagnoses are linked to this plant yet." : "Your diagnoses will appear here."} />
+        <EmptyState text={plantFilter || search || status ? "No matching diagnoses." : "Your diagnoses will appear here."} />
       ) : null}
       <Modal
         visible={Boolean(selected)}
@@ -1023,7 +1042,7 @@ function HistoryScreen({
               <View style={styles.diagnosisModalHeadingCopy}>
                 <Text style={styles.eyebrow}>SAVED DIAGNOSIS</Text>
                 <Text style={styles.diagnosisModalTitle}>
-                  {detail?.disease?.name || detail?.disease?.name_vi || (detail ? diagnosisStatus(detail.status) : "Diagnosis details")}
+                  {detail?.disease?.name || (detail ? diagnosisStatus(detail.status) : "Diagnosis details")}
                 </Text>
               </View>
               <Pressable
@@ -1038,10 +1057,11 @@ function HistoryScreen({
             <ScrollView contentContainerStyle={styles.diagnosisModalContent}>
               {detailLoading ? <ActivityIndicator color={palette.green} /> : null}
               {detailError ? <Text style={styles.errorText}>{detailError}</Text> : null}
-              {detail ? (
+              {detail && selected?.id === detail.id ? (
                 <>
+                  <SavedPhoto key={detail.id} id={detail.id} token={token} />
                   <Text style={styles.bodyText}>
-                    {detail.plant?.name || detail.plant?.name_vi || "No linked plant"}
+                    {detail.plant?.name || "No linked plant"}
                     {" · "}
                     {diagnosisStatus(detail.status)}
                   </Text>
@@ -1056,11 +1076,11 @@ function HistoryScreen({
                   </View>
                   {detail.prediction?.top_predictions?.length ? (
                     <>
-                      <Text style={styles.sectionTitle}>Other possible results</Text>
+                      <Text style={styles.sectionTitle}>Top predictions</Text>
                       {detail.prediction.top_predictions.map((prediction, index) => (
                         <View key={`${prediction.class}-${index}`} style={styles.diagnosisPredictionRow}>
                           <Text style={styles.diagnosisPredictionName}>
-                            {prediction.class.replaceAll("_", " ")}
+                            {prediction.class.replace("___", " · ").replaceAll("_", " ")}
                           </Text>
                           <Text style={styles.diagnosisPredictionConfidence}>
                             {Math.round(prediction.confidence * 100)}%
@@ -1069,12 +1089,7 @@ function HistoryScreen({
                       ))}
                     </>
                   ) : null}
-                  {detail.recommendation ? (
-                    <>
-                      <Text style={styles.sectionTitle}>Care guidance</Text>
-                      <Text style={styles.bodyText}>{detail.recommendation}</Text>
-                    </>
-                  ) : null}
+                  <Guidance item={detail} />
                 </>
               ) : null}
             </ScrollView>
@@ -1254,14 +1269,7 @@ function PlantsScreen({
         <View key={plant.id} style={[styles.card, styles.plantCard]}>
           <View style={styles.plantCardHeader}>
             {plant.image_path ? (
-              <Image
-                source={{
-                  uri: apiUrl(`/api/v1/my-plants/${encodeURIComponent(plant.id)}/image?inline=true`),
-                  headers: { Authorization: `Bearer ${token}` },
-                }}
-                style={styles.plantCardPhoto}
-                resizeMode="cover"
-              />
+              <SavedPhoto key={plant.image_path} kind="plantCardPhoto" id={plant.id} token={token} />
             ) : (
               <View style={styles.plantCardIcon}>
                 <Ionicons name="leaf" size={22} color={palette.green} />
@@ -1301,7 +1309,7 @@ function PlantsScreen({
               return latest ? (
                 <View style={styles.plantDiagnosisInfo}>
                   <Text style={styles.plantDiagnosisName}>
-                    {latest.disease?.name || latest.disease?.name_vi || diagnosisStatus(latest.status)}
+                    {latest.disease?.name || diagnosisStatus(latest.status)}
                   </Text>
                   <Text style={styles.plantDiagnosisMeta}>
                     {latest.created_at ? new Date(latest.created_at).toLocaleDateString("en-US") : "Date unavailable"}
@@ -1363,31 +1371,17 @@ function PlantsScreen({
                 contentContainerStyle={styles.plantModalContent}
               >
                 <Field label="Plant name" value={name} onChangeText={setName} />
-                <SectionTitle title="Supported species" />
-                <View style={styles.choiceList}>
-                  {species.map((item) => (
-                    <Choice
-                      key={item.id}
-                      label={item.name_en || item.name}
-                      selected={selectedSpecies === item.id}
-                      onPress={() => setSelectedSpecies(item.id)}
-                    />
-                  ))}
-                </View>
+                <SelectDropdown label="Plant type" accessibilityLabel="Plant type"
+                  value={selectedSpecies} placeholder="Choose a plant type"
+                  options={species.map(item => ({ label: item.name_en || item.name, value: item.id }))}
+                  onChange={setSelectedSpecies} />
                 <Field label="Growing location" value={location} onChangeText={setLocation} />
                 <Field label="Notes" value={notes} onChangeText={setNotes} multiline />
                 <Text style={styles.fieldLabel}>Photo of your plant</Text>
                 {photo ? (
                   <Image source={{ uri: photo.uri }} style={styles.plantPhotoPreview} resizeMode="cover" />
                 ) : editing?.image_path ? (
-                  <Image
-                    source={{
-                      uri: apiUrl(`/api/v1/my-plants/${encodeURIComponent(editing.id)}/image?inline=true`),
-                      headers: { Authorization: `Bearer ${token}` },
-                    }}
-                    style={styles.plantPhotoPreview}
-                    resizeMode="cover"
-                  />
+                  <SavedPhoto key={editing.image_path} kind="plantPhotoPreview" id={editing.id} token={token} />
                 ) : (
                   <View style={[styles.plantPhotoPreview, styles.plantPhotoPlaceholder]}>
                     <Ionicons name="leaf-outline" size={30} color={palette.green} />
@@ -1430,7 +1424,7 @@ function DiseasesScreen({
     ),
   ].sort();
   const filtered = diseases.filter((disease) => {
-    const matchesSearch = `${disease.name ?? ""} ${disease.name_vi ?? ""} ${disease.code ?? ""} ${disease.plant ?? ""}`
+    const matchesSearch = `${disease.name ?? ""} ${disease.pathogen ?? ""} ${disease.code ?? ""} ${disease.plant ?? ""}`
       .toLowerCase()
       .includes(search.trim().toLowerCase());
     return matchesSearch && (!selectedPlant || disease.plant === selectedPlant);
@@ -1446,7 +1440,7 @@ function DiseasesScreen({
           </View>
           <View>
             <Text style={styles.librarySummaryValue}>{diseases.length}</Text>
-            <Text style={styles.librarySummaryLabel}>Diseases in library</Text>
+            <Text style={styles.librarySummaryLabel}>Library entries</Text>
           </View>
         </View>
         <View style={styles.librarySummaryCard}>
@@ -1464,32 +1458,11 @@ function DiseasesScreen({
         value={search}
         onChangeText={setSearch}
       />
-      <Text style={styles.fieldLabel}>Plant type</Text>
-      <View style={styles.diseaseFilters}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: !selectedPlant }}
-          onPress={() => setSelectedPlant("")}
-          style={[styles.diseaseFilter, !selectedPlant && styles.diseaseFilterSelected]}
-        >
-          <Text style={[styles.diseaseFilterText, !selectedPlant && styles.diseaseFilterTextSelected]}>
-            All plants
-          </Text>
-        </Pressable>
-        {plantTypes.map((plant) => (
-          <Pressable
-            key={plant}
-            accessibilityRole="button"
-            accessibilityState={{ selected: selectedPlant === plant }}
-            onPress={() => setSelectedPlant(plant)}
-            style={[styles.diseaseFilter, selectedPlant === plant && styles.diseaseFilterSelected]}
-          >
-            <Text style={[styles.diseaseFilterText, selectedPlant === plant && styles.diseaseFilterTextSelected]}>
-              {plant}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <SelectDropdown label="Plant type" accessibilityLabel="Plant type"
+        value={selectedPlant} placeholder="All plant types"
+        options={[{ label: "All plant types", value: "" }, ...plantTypes.map(plant => ({ label: plant, value: plant }))]}
+        onChange={setSelectedPlant} />
+      <Text style={styles.hint}>{filtered.length} of {diseases.length} entries</Text>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       {filtered.map((disease) => (
         <DiseaseCard
@@ -1512,7 +1485,6 @@ function DiseaseCard({ disease }: { disease: ApiDisease }) {
     : disease.image_url || "";
   const diseaseName =
     disease.name ||
-    disease.name_vi ||
     disease.code?.split("__").pop()?.replace(/_/g, " ") ||
     "Unknown disease";
 
@@ -1976,6 +1948,7 @@ function AdminScreen({ token }: { token: string }) {
       apiRequest<typeof models>("/api/v1/admin/models", token),
       apiRequest<typeof auditLogs>("/api/v1/admin/audit-logs", token),
     ]);
+
     if (results[0].status === "fulfilled") setUsers(results[0].value);
     if (results[1].status === "fulfilled") setScans(results[1].value);
     if (results[2].status === "fulfilled") setModels(results[2].value);
@@ -2029,27 +2002,85 @@ function AdminScreen({ token }: { token: string }) {
   );
 }
 
-function DiagnosisCard({ item }: { item: HistoryItem }) {
+function Guidance({item}: {item: ApiDiagnosis}) {
+  return <>{[["Symptoms", item.symptoms], ["Possible cause", item.cause],
+    ["Care guidance", item.recommendation], ["Prevention", item.prevention], ["Your notes", item.note]]
+    .map(([label, value]) => value ? <View key={label}><Text style={styles.sectionTitle}>{label}</Text>
+      <Text style={styles.bodyText}>{value}</Text></View> : null)}</>;
+}
+
+type PhotoKind = "thumb" | "original" | "plantCardPhoto" | "plantPhotoPreview";
+
+async function fetchPhoto(path: string, token: string, signal: AbortSignal): Promise<string> {
+  const headers = new Headers();
+  headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(apiUrl(path), { headers, signal });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new ApiError(body?.detail || "Photo unavailable", response.status);
+  }
+  const blob = await response.blob();
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string"
+        ? resolve(reader.result) : reject(new Error("Invalid photo"));
+      reader.onerror = () => reject(new Error("Cannot read photo"));
+      reader.readAsDataURL(blob);
+    });
+  } finally {
+    (blob as Blob & {close?: () => void}).close?.();
+  }
+}
+
+function SavedPhoto({id, token, kind = "original"}: {id: string; token: string; kind?: PhotoKind}) {
+  const plant = kind === "plantCardPhoto" || kind === "plantPhotoPreview";
+  const small = kind === "thumb" || kind === "plantCardPhoto";
+  const path = `/api/v1/${plant ? "my-plants" : "diagnoses"}/${encodeURIComponent(id)}/image?inline=true${kind === "thumb" ? "&thumbnail=true" : ""}`;
+  const [uri, setUri] = useState("");
+  const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setUri("");
+    setError("");
+    fetchPhoto(path, token, controller.signal).then(data => {
+      if (!controller.signal.aborted) setUri(data);
+    }).catch(reason => {
+      if (controller.signal.aborted) return;
+      const message = reason instanceof ApiError && reason.status === 401
+        ? "Photo access denied. Sign in again."
+        : "Photo unavailable.";
+      setError(message);
+      if (__DEV__ && reason instanceof ApiError) console.warn("Photo request", reason.status, reason.message);
+    });
+    return () => controller.abort();
+  }, [path, token, attempt]);
+  return <View style={[styles[kind], {overflow:"hidden", alignItems:"center", justifyContent:"center"}]}>
+    {error ? <Pressable accessibilityRole="button" accessibilityLabel={error + " Retry"}
+        onPress={() => retry(n => n + 1)} hitSlop={6}>
+      {small ? <Ionicons name="refresh-outline" size={22} color={palette.green} /> :
+        <Text style={styles.bodyText}>{error} Tap to retry.</Text>}
+    </Pressable> : uri ?
+      <Image accessibilityLabel={plant ? "Plant photo" : "Saved leaf photo"} source={{uri}}
+        style={StyleSheet.absoluteFill} resizeMode={small ? "cover" : "contain"}
+        onError={() => setError("Photo unavailable.")} />
+      : <ActivityIndicator color={palette.green} />}
+  </View>;
+}
+
+function DiagnosisCard({item, token}: {item: HistoryItem; token?: string}) {
   const confidence = item.prediction?.confidence ?? item.confidence;
-  return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>
-        {item.disease?.name || item.disease?.name_vi || diagnosisStatus(item.status)}
-      </Text>
-      <Text style={styles.bodyText}>
-        {item.plant?.name || item.plant?.name_vi || "No linked plant"}
-        {" · "}
-        {diagnosisStatus(item.status)}
-      </Text>
-      <Text style={styles.hint}>
-        {item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}
-        {confidence != null ? ` · ${Math.round(confidence * 100)}%` : ""}
-      </Text>
-      {item.recommendation ? (
-        <Text style={styles.bodyText}>{item.recommendation}</Text>
-      ) : null}
+  return <View style={[styles.card, styles.savedRow]}>
+    {token && <SavedPhoto kind="thumb" id={item.id} token={token} />}
+    <View style={{flex:1}}>
+      <Text style={styles.cardTitle}>{item.disease?.name || diagnosisStatus(item.status)}</Text>
+      <Text style={styles.bodyText}>{item.plant?.name || "No linked plant"} · {diagnosisStatus(item.status)}</Text>
+      <Text style={styles.hint}>{item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}
+        {confidence != null ? ` · ${Math.round(confidence * 100)}%` : ""}</Text>
     </View>
-  );
+    <Ionicons name="chevron-forward" color={palette.muted} size={17} />
+  </View>;
 }
 
 function Field({
@@ -2138,29 +2169,6 @@ function SecondaryButton({ label, onPress }: { label: string; onPress: () => voi
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.secondaryButton}>
       <Text style={styles.secondaryButtonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function Choice({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[styles.choice, selected && styles.choiceSelected]}
-    >
-      <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
-        {label}
-      </Text>
     </Pressable>
   );
 }
@@ -2284,7 +2292,7 @@ function diagnosisStatus(status?: string) {
     disease_detected: "Disease detected",
     healthy: "Healthy",
     uncertain: "Uncertain",
-    unsupported_crop: "Unsupported plant",
+    unsupported_crop: "Unsupported crop",
     unknown_disease: "Unknown disease",
     poor_image_quality: "Poor image quality",
   };
@@ -2298,10 +2306,10 @@ function errorMessage(reason: unknown) {
 }
 
 const palette = {
-  green: "#166534",
+  green: "#23654f",
   greenDark: "#14532d",
-  greenLight: "#dcfce7",
-  background: "#f4f8f3",
+  greenLight: "#e4f2eb",
+  background: "#f5f8f6",
   surface: "#ffffff",
   text: "#17251b",
   muted: "#64746a",
@@ -2310,6 +2318,51 @@ const palette = {
 };
 
 const styles = StyleSheet.create({
+  dropdown: { marginBottom: 12 },
+  dropdownTrigger: {
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 13,
+    backgroundColor: palette.surface,
+  },
+  dropdownTriggerOpen: {
+    borderColor: palette.green,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+  },
+  dropdownValue: { flex: 1, color: palette.text, fontSize: 14, fontWeight: "600" },
+  dropdownPlaceholder: { color: palette.muted, fontWeight: "500" },
+  dropdownOptions: {
+    maxHeight: 230,
+    marginTop: 4,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 12,
+    backgroundColor: palette.surface,
+  },
+  dropdownOption: {
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "#edf2ed",
+  },
+  dropdownOptionSelected: { backgroundColor: "#f0f8f1" },
+  dropdownOptionText: { flex: 1, color: palette.text, fontSize: 13 },
+  dropdownOptionTextSelected: { color: palette.green, fontWeight: "800" },
+  thumb: { width:60, height:60, backgroundColor:palette.background, borderRadius:12, overflow:"hidden", alignItems:"center", justifyContent:"center" },
+  original: { width:"100%", height:246, backgroundColor:palette.background, borderRadius:14, marginBottom:14, overflow:"hidden", alignItems:"center", justifyContent:"center" },
+  savedRow: {flexDirection:"row", alignItems:"center", gap:12},
   safeArea: { flex: 1, backgroundColor: palette.background },
   loadingScreen: { alignItems: "center", justifyContent: "center", padding: 24 },
   appHeader: {
@@ -2333,7 +2386,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: "#effaf2",
   },
-  notificationHeaderButtonSelected: { backgroundColor: "#dcfce7" },
+  notificationHeaderButtonSelected: { backgroundColor: "#e4f2eb" },
   notificationCount: {
     position: "absolute",
     top: -4,
@@ -2435,7 +2488,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#f3f8f4",
     alignItems: "center",
   },
-  notificationAllButtonText: { color: "#166534", fontSize: 13, fontWeight: "800" },
+  notificationAllButtonText: { color: "#23654f", fontSize: 13, fontWeight: "800" },
   brand: {
     color: palette.green,
     fontSize: 11,
@@ -2763,20 +2816,6 @@ const styles = StyleSheet.create({
   librarySpeciesIcon: { backgroundColor: "#f0e9ff" },
   librarySummaryValue: { color: palette.greenDark, fontSize: 18, fontWeight: "800" },
   librarySummaryLabel: { color: palette.muted, fontSize: 10, marginTop: 2 },
-  diseaseFilters: { flexDirection: "row", flexWrap: "wrap", marginBottom: 8 },
-  diseaseFilter: {
-    marginRight: 7,
-    marginBottom: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 99,
-    backgroundColor: palette.surface,
-  },
-  diseaseFilterSelected: { borderColor: palette.green, backgroundColor: palette.greenLight },
-  diseaseFilterText: { color: palette.muted, fontSize: 11, fontWeight: "700" },
-  diseaseFilterTextSelected: { color: palette.green },
   diseaseCard: { gap: 9, padding: 14, borderRadius: 17 },
   diseaseSample: {
     width: "100%",
@@ -3039,62 +3078,6 @@ const styles = StyleSheet.create({
     backgroundColor: palette.greenLight,
     marginVertical: 10,
   },
-  choiceList: { flexDirection: "row", flexWrap: "wrap", marginBottom: 8 },
-  dropdown: { marginBottom: 12 },
-  dropdownTrigger: {
-    minHeight: 50,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 13,
-    backgroundColor: palette.surface,
-  },
-  dropdownTriggerOpen: {
-    borderColor: palette.green,
-    borderBottomLeftRadius: 8,
-    borderBottomRightRadius: 8,
-  },
-  dropdownValue: { flex: 1, color: palette.text, fontSize: 14, fontWeight: "600" },
-  dropdownPlaceholder: { color: palette.muted, fontWeight: "500" },
-  dropdownOptions: {
-    maxHeight: 230,
-    marginTop: 4,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 12,
-    backgroundColor: palette.surface,
-  },
-  dropdownOption: {
-    minHeight: 46,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "#edf2ed",
-  },
-  dropdownOptionSelected: { backgroundColor: "#f0f8f1" },
-  dropdownOptionText: { flex: 1, color: palette.text, fontSize: 13 },
-  dropdownOptionTextSelected: { color: palette.green, fontWeight: "800" },
-  choice: {
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    backgroundColor: palette.surface,
-    marginRight: 7,
-    marginBottom: 7,
-  },
-  choiceSelected: { backgroundColor: palette.greenLight, borderColor: palette.green },
-  choiceText: { color: palette.muted, fontSize: 12, fontWeight: "600" },
-  choiceTextSelected: { color: palette.greenDark },
   errorText: {
     color: palette.danger,
     backgroundColor: "#fff1f0",

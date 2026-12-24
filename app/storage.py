@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from app.catalog import CATALOG
 import os
 import logging
 import sqlite3
@@ -288,45 +289,9 @@ def now_iso() -> str:
 
 
 DEFAULT_DISEASES = [
-    ("disease-orange-hlb", "orange_hlb", "Orange", "Citrus Greening", "Bệnh vàng lá gân xanh", "Candidatus Liberibacter asiaticus", "Lá vàng loang lổ, gân lá xanh; quả nhỏ, méo hoặc chín không đều.", "Lây truyền chủ yếu qua rầy chổng cánh; cây giống nhiễm bệnh làm bệnh lan xa.", "Cách ly và báo cơ quan bảo vệ thực vật địa phương để được hướng dẫn xử lý cây bệnh.", "Dùng cây giống sạch bệnh và quản lý rầy chổng cánh theo khuyến cáo địa phương."),
-    ("disease-apple-scab","apple_scab","Apple","Apple Scab","Bệnh ghẻ táo","Venturia inaequalis","Đốm oliu nâu trên lá","Lá ướt kéo dài và thông thoáng kém","Thu gom lá rụng, tỉa cành và tránh tưới lên lá.","Giữ tán lá thông thoáng và vệ sinh lá rụng."),
-    ("disease-apple-black-rot","apple_black_rot","Apple","Apple Black Rot","Bệnh thối đen táo","Botryosphaeria obtusa","Vết nâu sẫm, lan từ lá sang quả","Độ ẩm cao và vết thương trên lá","Loại bỏ lá/cành bệnh, vệ sinh dụng cụ.","Cắt tỉa cành xấu và luân chuyển tưới."),
-    ("disease-apple-rust","apple_cedar_rust","Apple","Cedar Apple Rust","Bệnh gỉ táo","Gymnosporangium juniperi-virginianae","Đốm cam/vàng trên lá","Lá ướt kéo dài gần cây host","Loại bỏ lá nặng bệnh và hạn chế lá ướt lâu.","Tưới gốc và tăng khoảng cách thông thoáng."),
-    ("disease-apple-healthy","apple_healthy","Apple","Healthy","Táo khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi theo lịch.","Duy trì tưới đúng, dinh dưỡng cân bằng và vệ sinh lá rụng."),
-    ("disease-blueberry-healthy","blueberry_healthy","Blueberry","Healthy","Việt quất khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi lá mới.","Giữ đất thoát nước tốt và tưới đều."),
-    ("disease-cherry-powdery-mildew","cherry_powdery_mildew","Cherry","Powdery Mildew","Bệnh phấn trắng anh đào","Erysiphaceae","Bột trắng trên mặt lá","Ẩm, thông thoáng kém","Loại bỏ lá nặng, tăng thông thoáng.","Tránh tưới lên lá và vệ sinh lá rụng."),
-    ("disease-cherry-healthy","cherry_healthy","Cherry","Healthy","Anh đào khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Duy trì tưới gốc và thông thoáng."),
-    ("disease-corn-gray-leaf","corn_gray_leaf_spot","Corn","Gray Leaf Spot","Bệnh đốm lá xám ngô","Cercospora zeae-maydis","Vết chữ nhật xám nâu dọc gân lá","Nhiệt ẩm cao kéo dài","Loại bỏ tàn dư lá nặng và theo dõi.","Luân canh và chọn giống phù hợp."),
-    ("disease-corn-rust","corn_common_rust","Corn","Common Rust","Gỉ sắt ngô","Puccinia sorghi","Bào tử nâu cam trên lá","Lá ẩm và thời tiết thích hợp nấm","Loại lá nặng và theo dõi lan rộng.","Tưới gốc, luân canh."),
-    ("disease-corn-northern-leaf","corn_northern_leaf_blight","Corn","Northern Leaf Blight","Bệnh cháy lá lớn ngô","Exserohilum turcicum","Vệt nâu dài, kiểu chữ sáo","Nhiệt độ ấm và lá ướt lâu","Giữ tàn dư sạch, kiểm tra lá.","Luân canh và thông thoáng."),
-    ("disease-corn-healthy","corn_healthy","Corn","Healthy","Ngô khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Theo dõi lại khi lá có dấu hiệu mới.","Duy trì dinh dưỡng và tưới đều."),
-    ("disease-grape-black-rot","grape_black_rot","Grape","Black Rot","Thối đen nho","Guignardia bidwellii","Vết nâu, sau đen và khô","Ẩm cao và lá ướt lâu","Loại lá/quả bệnh, vệ sinh tàn dư.","Tăng thông thoáng và tưới gốc."),
-    ("disease-grape-esca","grape_esca","Grape","Esca/Black Measles","Bệnh Esca nho","Phức hợp nấm mộc","Vệt đỏ/nâu và sọc đen","Cây già, vết cắt và nấm mộc","Cắt phần cây nặng và vệ sinh dụng cụ.","Tránh tạo vết thương; kiểm tra cành."),
-    ("disease-grape-leaf-blight","grape_leaf_blight","Grape","Leaf Blight","Cháy lá nho","Pseudocercospora vitis","Vết nâu lan trên lá","Ẩm độ cao","Loại lá nặng và giữ tán lá thoáng.","Không tưới lên lá."),
-    ("disease-grape-healthy","grape_healthy","Grape","Healthy","Nho khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Duy trì tưới gốc và tỉa cành."),
-    ("disease-orange-citrus-greening","orange_citrus_greening","Orange","Citrus Greening","Xanh hóa cam/quýt","Candidatus Liberibacter","Vàng lá không đối xứng, chồi còi","Dưới ấm sâu hút mầm","Cách ly cây nghi bệnh và liên hệ chuyên gia.","Kiểm soát sâu/tuyến trùng truyền bệnh."),
-    ("disease-peach-bacterial-spot","peach_bacterial_spot","Peach","Bacterial Spot","Đốm vi khuẩn đào","Xanthomonas arboricola pv. pruni","Đốm nâu/hở rìa lá","Mưa và gió làm lá thương","Loại lá nặng và tránh tưới lên lá.","Giữ vùng trồng thoáng."),
-    ("disease-peach-healthy","peach_healthy","Peach","Healthy","Đào khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Tưới gốc và giữ vườn sạch."),
-    ("disease-pepper-bacterial-spot","pepper_bacterial_spot","Pepper, bell","Bacterial Spot","Đốm vi khuẩn ớt chuông","Xanthomonas spp.","Vết nâu, lá vàng và rụng","Ấm ẩm, lá ướt","Cách ly lá bệnh và tham khảo biện pháp địa phương.","Không tưới lá ướt và vệ sinh dụng cụ."),
-    ("disease-pepper-healthy","pepper_healthy","Pepper, bell","Healthy","Ớt chuông khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Tưới gốc và thông thoáng."),
-    ("disease-potato-early-blight","potato_early_blight","Potato","Early Blight","Đốm vòng sớm khoai tây","Alternaria solani","Đốm nâu có vòng đồng tâm","Lá già và lá ướt kéo dài","Loại lá già nặng và giữ lá khô.","Luân canh, tưới gốc."),
-    ("disease-potato-late-blight","potato_late_blight","Potato","Late Blight","Mốc sương khoai tây","Phytophthora infestans","Vết nâu lan nhanh","Mát ẩm và lá ướt lâu","Cách ly cây nặng, tham khảo chuyên gia.","Giảm ẩm lá và vệ sinh tàn dư."),
-    ("disease-potato-healthy","potato_healthy","Potato","Healthy","Khoai tây khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Tưới đều và luân canh."),
-    ("disease-raspberry-healthy","raspberry_healthy","Raspberry","Healthy","Mâm xôi khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Tưới gốc và tỉa cành."),
-    ("disease-soybean-healthy","soybean_healthy","Soybean","Healthy","Đậu nành khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Duy trì dinh dưỡng và luân canh."),
-    ("disease-squash-powdery-mildew","squash_powdery_mildew","Squash","Powdery Mildew","Phấn trắng bí","Podosphaera xanthii","Vùng trắng bột trên lá","Thông thoáng kém, lá ẩm","Loại lá nặng và tăng thông thoáng.","Không tưới lên lá."),
-    ("disease-strawberry-leaf-scorch","strawberry_leaf_scorch","Strawberry","Leaf Scorch","Cháy lá dâu tây","Diplocarpon earlianum","Vết tím/nâu lan theo mép lá","Nhiệt và lá ướt kéo dài","Loại lá nặng và giữ lá khô.","Tưới gốc, vệ sinh lá rụng."),
-    ("disease-strawberry-healthy","strawberry_healthy","Strawberry","Healthy","Dâu tây khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Tưới đều và giữ lá khô."),
-    ("disease-tomato-bacterial","tomato_bacterial_spot","Tomato","Bacterial Spot","Đốm vi khuẩn cà chua","Xanthomonas spp.","Đốm nâu nhỏ, lá vàng/rụng","Ấm ẩm, lá ướt","Cách ly lá bệnh, không tưới lên lá.","Vệ sinh dụng cụ và luân canh."),
-    ("disease-tomato-early","tomato_early_blight","Tomato","Early Blight","Đốm vòng sớm cà chua","Alternaria solani","Đốm nâu có vòng đồng tâm","Lá già ẩm kéo dài","Loại lá nặng, giữ lá khô.","Tưới gốc, vệ sinh lá rụng."),
-    ("disease-tomato-late","tomato_late_blight","Tomato","Late Blight","Mốc sương cà chua","Phytophthora infestans","Vết nâu lan nhanh, có mốc","Mát ẩm và lá ướt lâu","Cách ly cây nặng, tham khảo chuyên gia.","Giảm lá ướt và luân canh."),
-    ("disease-tomato-leaf-mold","tomato_leaf_mold","Tomato","Leaf Mold","Mốc lá cà chua","Passalora fulva","Mốc vàng/nâu dưới mặt lá","Nhà kính ẩm cao","Thông thoáng, loại lá nặng.","Giảm độ ẩm và tưới gốc."),
-    ("disease-tomato-septoria","tomato_septoria_leaf_spot","Tomato","Septoria Leaf Spot","Đốm Septoria cà chua","Septoria lycopersici","Nhiều đốm tròn nhỏ có chấm đen","Lá ướt kéo dài","Loại lá nặng, giữ lá khô.","Vệ sinh lá rụng và tưới gốc."),
-    ("disease-tomato-spider-mites","tomato_spider_mites","Tomato","Spider Mites","Nhện đỏ/two-spotted cà chua","Tetranychus urticae","Đốm vàng, mạng nhện dưới lá","Khô nóng và thiếu thông thoáng","Loại lá nặng và giám sát sâu hại.","Tăng độ ẩm vừa phải, kiểm tra sâu."),
-    ("disease-tomato-target","tomato_target_spot","Tomato","Target Spot","Đốm mục tiêu cà chua","Corynespora cassiicola","Đốm nâu có vòng đồng tâm","Lá ướt, ấm ẩm","Loại lá nặng và giữ lá khô.","Tưới gốc và tăng thông thoáng."),
-    ("disease-tomato-mosaic","tomato_mosaic_virus","Tomato","Tomato Mosaic Virus","Virus khảm cà chua","Tobamovirus","Mảng xanh-vàng, lá méo","Virus lây qua dụng cụ/cây giống","Cách ly cây nghi nhiễm.","Vệ sinh dụng cụ và dùng cây giống khỏe."),
-    ("disease-tomato-yellow-curl","tomato_yellow_leaf_curl","Tomato","Tomato Yellow Leaf Curl","Virus xoăn vàng lá cà chua","Begomovirus","Lá vàng, cuộn, chồi còi","Bệnh nhân qua rầy trắng","Cách ly cây và kiểm soát rầy trắng.","Lưới chắn và quản lý côn trùng."),
-    ("disease-tomato-healthy","tomato_healthy","Tomato","Healthy","Cà chua khỏe mạnh","Không phát hiện tác nhân","Không phát hiện tổn thương lá rõ ràng","Điều kiện chăm sóc bình thường","Tiếp tục theo dõi.","Tưới đều, thông thoáng và vệ sinh lá."),
+    (d["id"], d["code"], d["plant"], d["name"], d["name"], d["pathogen"],
+     d["symptoms"], d["conditions"], d["treatment"], d["prevention"])
+    for d in CATALOG.values()
 ]
 
 

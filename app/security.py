@@ -10,7 +10,7 @@ import time
 from typing import Any
 
 
-SECRET = os.getenv("SECRET_KEY", "change-me-in-production")
+SECRET = os.getenv("SECRET_KEY") or secrets.token_urlsafe(48)
 
 
 def hash_password(password: str) -> str:
