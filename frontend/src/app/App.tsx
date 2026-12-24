@@ -1,3 +1,4 @@
+import {useLanguage, setLanguage, isVi, t, errorText, metric, predictionName, locale, matches, entryVi, diseaseText, guidance} from "../language";
 import React, { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,9 +26,9 @@ const riskLabel: Record<string, string> = {
 
 function diagnosisDisplayName(diagnosis: Pick<Diagnosis, "status" | "disease">) {
   if (["healthy", "uncertain", "unknown_disease", "unsupported_crop", "poor_image_quality", "invalid_image"].includes(diagnosis.status)) {
-    return statusLabel[diagnosis.status] ?? diagnosis.status;
+    return t(statusLabel[diagnosis.status]) || diagnosis.status;
   }
-  return diagnosis.disease?.name || statusLabel[diagnosis.status] || "Diagnosis";
+  return diseaseText(diagnosis.disease) || t(statusLabel[diagnosis.status]) || t("Diagnosis");
 }
 
 function useUser() {
@@ -42,7 +43,7 @@ function useUser() {
 function Protected({ children, admin = false }: { children: React.ReactNode; admin?: boolean }) {
   const { data: user, isLoading } = useUser();
   if (!getToken()) return <Navigate to="/login" replace />;
-  if (isLoading) return <div className="page-loading">Loading account...</div>;
+  if (isLoading) return <div className="page-loading">{t("Loading account...")}</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (admin && user.role !== "ADMIN") return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
@@ -55,9 +56,9 @@ function Brand() {
 function PublicLayout({ children }: { children: React.ReactNode }) {
   const { data: user, isLoading } = useUser();
   const hasSession = Boolean(getToken());
-  const accountLabel = user?.name ?? (hasSession ? isLoading ? "Loading..." : "Account" : "Log in");
+  const accountLabel = user?.name ?? (hasSession ? isLoading ? t("Loading...") : t("Account") : t("Log in"));
   return <div className="public-shell">
-    <header className="public-nav"><Brand /><nav><NavLink to="/diseases">Disease library</NavLink><NavLink to={hasSession ? "/dashboard" : "/login"} className="nav-login">{accountLabel}</NavLink></nav></header>
+    <header className="public-nav"><Brand /><LanguageSwitch /><nav><NavLink to="/diseases">{t("Disease library")}</NavLink><NavLink to={hasSession ? "/dashboard" : "/login"} className="nav-login">{accountLabel}</NavLink></nav></header>
     {children}
   </div>;
 }
@@ -66,13 +67,13 @@ function Landing() {
   const { data: user } = useUser();
   return <PublicLayout><main className="landing">
     <section className="landing-hero">
-      <div><p className="eyebrow">SMART PLANT CARE</p><h1><span className="hero-headline-first">Identify plant leaves.</span><br /><em>Understand plant health.</em></h1><p>Check a leaf photo, track each plant, and keep a record of its care.</p><div className="hero-actions"><NavLink className="button-primary" to={user ? "/diagnosis" : "/login"}>Start a diagnosis</NavLink><NavLink className="button-secondary" to="/diseases">Explore the library</NavLink></div></div>
-      <figure className="leaf-study"><img src="/disease-samples/apple__healthy.webp" alt="Healthy apple leaf" /><figcaption>Apple · Healthy leaf · <a href="https://huggingface.co/datasets/mohanty/PlantVillage">PlantVillage, CC BY-SA 3.0</a></figcaption></figure>
+      <div><p className="eyebrow">{t("SMART PLANT CARE")}</p><h1><span className="hero-headline-first">{t("Identify plant leaves.")}</span><br /><em>{t("Understand plant health.")}</em></h1><p>{t("Check a leaf photo, track each plant, and keep a record of its care.")}</p><div className="hero-actions"><NavLink className="button-primary" to={user ? "/diagnosis" : "/login"}>{t("Start a diagnosis")}</NavLink><NavLink className="button-secondary" to="/diseases">{t("Explore the library")}</NavLink></div></div>
+      <figure className="leaf-study"><img src="/disease-samples/apple__healthy.webp" alt={t("Healthy apple leaf")} /><figcaption>{t("Apple · Healthy leaf ·")} <a href="https://huggingface.co/datasets/mohanty/PlantVillage">PlantVillage, CC BY-SA 3.0</a></figcaption></figure>
     </section>
     <section className="feature-grid">
-      <article><span className="feature-icon"><Camera /></span><h3>Photo diagnosis</h3><p>Upload an image or take a photo on your phone.</p></article>
-      <article><span className="feature-icon"><Stethoscope /></span><h3>Contextual results</h3><p>See possible diseases, confidence, symptoms, and recommendations.</p></article>
-      <article><span className="feature-icon"><Sprout /></span><h3>Track every plant</h3><p>Keep care logs, diagnosis history, and reminders in one place.</p></article>
+      <article><span className="feature-icon"><Camera /></span><h3>{t("Photo diagnosis")}</h3><p>{t("Upload an image or take a photo on your phone.")}</p></article>
+      <article><span className="feature-icon"><Stethoscope /></span><h3>{t("Contextual results")}</h3><p>{t("See possible diseases, confidence, symptoms, and recommendations.")}</p></article>
+      <article><span className="feature-icon"><Sprout /></span><h3>{t("Track every plant")}</h3><p>{t("Keep care logs, diagnosis history, and reminders in one place.")}</p></article>
     </section>
   </main></PublicLayout>;
 }
@@ -96,16 +97,16 @@ function AuthPage({ register = false }: { register?: boolean }) {
   });
 
   return <PublicLayout><main className="auth-page"><section className="auth-card">
-    <p className="eyebrow">{register ? "JOIN SMART PLANT CARE" : "WELCOME BACK"}</p>
-    <h1>{register ? "Create your account" : "Log in"}</h1>
+    <p className="eyebrow">{register ? t("JOIN SMART PLANT CARE") : t("WELCOME BACK")}</p>
+    <h1>{register ? t("Create your account") : t("Log in")}</h1>
     <form onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>
-      {register && <label>Full name<input value={name} onChange={e => setName(e.target.value)} minLength={2} required /></label>}
-      <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
-      <label>Password<span className="password-input"><input type={passwordVisible ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} minLength={8} required /><button type="button" className={`password-toggle ${passwordVisible ? "visible" : ""}`} onClick={() => setPasswordVisible(value => !value)} aria-label={passwordVisible ? "Hide password" : "Show password"} aria-pressed={passwordVisible}><Leaf size={18} /></button></span></label>
-      {error && <div className="error-box">{error}</div>}
-      <button className="button-primary" disabled={mutation.isPending}>{mutation.isPending ? "Please wait..." : register ? "Create account" : "Log in"}</button>
+      {register && <label>{t("Full name")}<input value={name} onChange={e => setName(e.target.value)} minLength={2} required /></label>}
+      <label>{t("Email")}<input type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
+      <label>{t("Password")}<span className="password-input"><input type={passwordVisible ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} minLength={8} required /><button type="button" className={`password-toggle ${passwordVisible ? "visible" : ""}`} onClick={() => setPasswordVisible(value => !value)} aria-label={passwordVisible ? t("Hide password") : t("Show password")} aria-pressed={passwordVisible}><Leaf size={18} /></button></span></label>
+      {error && <div className="error-box">{errorText(error)}</div>}
+      <button className="button-primary" disabled={mutation.isPending}>{mutation.isPending ? t("Please wait...") : register ? t("Create account") : t("Log in")}</button>
     </form>
-    <NavLink className="text-link" to={register ? "/login" : "/register"}>{register ? "Already have an account? Log in" : "New here? Create an account"}</NavLink>
+    <NavLink className="text-link" to={register ? "/login" : "/register"}>{register ? t("Already have an account? Log in") : t("New here? Create an account")}</NavLink>
   </section></main></PublicLayout>;
 }
 
@@ -143,14 +144,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
     <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
       <div className="sidebar-brand"><Brand /><button className="mobile-close" onClick={() => setMenuOpen(false)}><X /></button></div>
       <nav>
-        {navItems.map(item => <NavLink key={item.to} to={item.to} onClick={() => setMenuOpen(false)}><item.icon size={18} /><span>{item.label}</span></NavLink>)}
-        {user?.role === "ADMIN" && <NavLink to="/admin"><ShieldCheck size={18} /><span>Admin</span></NavLink>}
+        {navItems.map(item => <NavLink key={item.to} to={item.to} onClick={() => setMenuOpen(false)}><item.icon size={18} /><span>{t(item.label)}</span></NavLink>)}
+        {user?.role === "ADMIN" && <NavLink to="/admin"><ShieldCheck size={18} /><span>{t("Admin")}</span></NavLink>}
       </nav>
-      <div className="sidebar-user"><div className="avatar">{user?.name?.charAt(0).toUpperCase() ?? "U"}</div><div><b>{user?.name ?? "Account"}</b><small>{user?.role === "ADMIN" ? "Administrator" : "Plant grower"}</small></div><button onClick={logout} aria-label="Log out"><LogOut size={17} /></button></div>
+      <div className="sidebar-user"><div className="avatar">{user?.name?.charAt(0).toUpperCase() ?? "U"}</div><div><b>{user?.name ?? t("Account")}</b><small>{user?.role === "ADMIN" ? t("Administrator") : t("Plant grower")}</small></div><button onClick={logout} aria-label={t("Log out")}><LogOut size={17} /></button></div>
     </aside>
-    {menuOpen && <button className="drawer-overlay" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
+    {menuOpen && <button className="drawer-overlay" aria-label={t("Close menu")} onClick={() => setMenuOpen(false)} />}
     <div className="app-main">
-      <header className="app-header"><button className="menu-button" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu /></button><div><p>SMART PLANT CARE</p><span>{user?.name ?? ""}</span></div><div className="notification-menu"><button className={`header-icon ${notificationsOpen ? "selected" : ""}`} onClick={() => setNotificationsOpen(value => !value)} aria-label="Notifications" aria-expanded={notificationsOpen}><Bell size={19} />{unreadCount > 0 && <span className="notification-count">{unreadCount > 9 ? "9+" : unreadCount}</span>}</button>{notificationsOpen && <><button className="notification-dismiss" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)} /><section className="notification-popover" aria-label="Recent notifications"><div className="notification-popover-heading"><h2>Notifications</h2><span>{unreadCount ? `${unreadCount} new` : "You're all caught up"}</span></div>{notifications.isError ? <p className="notification-feedback">Unable to load notifications.</p> : notifications.isLoading ? <p className="notification-feedback">Loading notifications...</p> : notifications.data?.length ? <div className="notification-popover-list">{notifications.data.slice(0, 6).map(item => <button key={item.id} className={`notification-preview ${item.is_read ? "read" : ""}`} onClick={() => { if (!item.is_read) markNotificationRead.mutate(item.id); }}><span className="notification-preview-icon"><Bell size={17} /></span><span className="notification-preview-copy"><b>{item.title}</b><span>{item.message}</span><small>{new Date(item.created_at).toLocaleString("en-US")}</small></span>{!item.is_read && <span className="notification-unread-dot" />}</button>)}</div> : <p className="notification-feedback">You don't have any notifications yet.</p>}<NavLink className="notification-all" to="/notifications" onClick={() => setNotificationsOpen(false)}>View all notifications</NavLink>{markNotificationRead.isError && <p className="notification-feedback error">Unable to mark as read.</p>}</section></>}</div></header>
+      <header className="app-header"><button className="menu-button" onClick={() => setMenuOpen(true)} aria-label={t("Open menu")}><Menu /></button><div><p>{t("SMART PLANT CARE")}</p><span>{user?.name ?? ""}</span></div><LanguageSwitch /><div className="notification-menu"><button className={`header-icon ${notificationsOpen ? "selected" : ""}`} onClick={() => setNotificationsOpen(value => !value)} aria-label={t("Notifications")} aria-expanded={notificationsOpen}><Bell size={19} />{unreadCount > 0 && <span className="notification-count">{unreadCount > 9 ? "9+" : unreadCount}</span>}</button>{notificationsOpen && <><button className="notification-dismiss" aria-label={t("Close notifications")} onClick={() => setNotificationsOpen(false)} /><section className="notification-popover" aria-label={t("Recent notifications")}><div className="notification-popover-heading"><h2>{t("Notifications")}</h2><span>{unreadCount ? `${unreadCount} ${isVi() ? "mới" : "new"}` : t("You're all caught up")}</span></div>{notifications.isError ? <p className="notification-feedback">{t("Unable to load notifications.")}</p> : notifications.isLoading ? <p className="notification-feedback">{t("Loading notifications...")}</p> : notifications.data?.length ? <div className="notification-popover-list">{notifications.data.slice(0, 6).map(item => <button key={item.id} className={`notification-preview ${item.is_read ? "read" : ""}`} onClick={() => { if (!item.is_read) markNotificationRead.mutate(item.id); }}><span className="notification-preview-icon"><Bell size={17} /></span><span className="notification-preview-copy"><b>{t(item.title)}</b><span>{t(item.message)}</span><small>{new Date(item.created_at).toLocaleString(locale())}</small></span>{!item.is_read && <span className="notification-unread-dot" />}</button>)}</div> : <p className="notification-feedback">{t("You don't have any notifications yet.")}</p>}<NavLink className="notification-all" to="/notifications" onClick={() => setNotificationsOpen(false)}>{t("View all notifications")}</NavLink>{markNotificationRead.isError && <p className="notification-feedback error">{t("Unable to mark as read.")}</p>}</section></>}</div></header>
       <main className="workspace">{children}</main>
     </div>
   </div>;
@@ -162,27 +163,27 @@ function PageHeading({ eyebrow, title, action }: { eyebrow: string; title: strin
 
 function DashboardPage() {
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: () => apiRequest<Dashboard>("/api/v1/analytics/dashboard") });
-  if (dashboard.isLoading) return <div className="page-loading">Loading dashboard...</div>;
-  if (dashboard.isError) return <div className="error-box">{dashboard.error instanceof Error ? dashboard.error.message : "Unable to load dashboard."}</div>;
+  if (dashboard.isLoading) return <div className="page-loading">{t("Loading dashboard...")}</div>;
+  if (dashboard.isError) return <div className="error-box">{dashboard.error instanceof Error ? errorText(dashboard.error.message) : t("Unable to load dashboard.")}</div>;
   const data = dashboard.data!;
   const total = data.total_predictions || 1;
   const healthy = data.healthy_plants;
   const diseased = data.diseased_plants;
   return <>
-    <PageHeading eyebrow="OVERVIEW" title="Your garden" action={<NavLink className="button-primary dashboard-cta" to="/diagnosis">Check a leaf</NavLink>} />
+    <PageHeading eyebrow={t("OVERVIEW")} title={t("Your garden")} action={<NavLink className="button-primary dashboard-cta" to="/diagnosis">{t("Check a leaf")}</NavLink>} />
     <section className="stat-grid">
-      <article><span><Sprout /></span><b>{data.total_plants}</b><p>Plants tracked</p></article>
-      <article><span><Camera /></span><b>{data.total_predictions}</b><p>Diagnoses</p></article>
-      <article><span><Leaf /></span><b>{healthy}</b><p>Healthy results</p></article>
-      <article><span><Stethoscope /></span><b>{diseased}</b><p>Possible disease</p></article>
+      <article><span><Sprout /></span><b>{data.total_plants}</b><p>{t("Plants tracked")}</p></article>
+      <article><span><Camera /></span><b>{data.total_predictions}</b><p>{t("Diagnoses")}</p></article>
+      <article><span><Leaf /></span><b>{healthy}</b><p>{t("Healthy results")}</p></article>
+      <article><span><Stethoscope /></span><b>{diseased}</b><p>{t("Possible disease")}</p></article>
     </section>
     <section className="dashboard-grid">
-      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">RECENT ACTIVITY</p><h2>Latest diagnoses</h2></div></div>
-        {data.recent_diagnoses.length ? <div className="activity-list">{data.recent_diagnoses.slice(0, 6).map((item, index) => <NavLink to={`/history?id=${encodeURIComponent(item.id)}`} className="activity-row" key={`${item.id}-${index}`}><span className={`activity-dot ${item.status}`} /><div><b>{diagnosisDisplayName(item)}</b><small>{item.plant?.name}</small></div><strong>{item.confidence ? `${Math.round(item.confidence * 100)}%` : "-"}</strong></NavLink>)}</div> : <div className="empty-state"><Camera /><h3>No diagnoses yet</h3><p>Upload a leaf photo to get your first result.</p></div>}
+      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">{t("RECENT ACTIVITY")}</p><h2>{t("Latest diagnoses")}</h2></div></div>
+        {data.recent_diagnoses.length ? <div className="activity-list">{data.recent_diagnoses.slice(0, 6).map((item, index) => <NavLink to={`/history?id=${encodeURIComponent(item.id)}`} className="activity-row" key={`${item.id}-${index}`}><span className={`activity-dot ${item.status}`} /><div><b>{diagnosisDisplayName(item)}</b><small>{t(item.plant?.name)}</small></div><strong>{item.confidence ? `${Math.round(item.confidence * 100)}%` : "-"}</strong></NavLink>)}</div> : <div className="empty-state"><Camera /><h3>{t("No diagnoses yet")}</h3><p>{t("Upload a leaf photo to get your first result.")}</p></div>}
       </article>
-      <article className="panel"><div className="panel-heading"><p className="eyebrow">RESULTS</p><h2>Current plant health</h2></div>
-        <div className="health-ring" style={{ "--healthy": `${Math.round((healthy / total) * 100)}%` } as React.CSSProperties}><strong>{Math.round((healthy / total) * 100)}%</strong><small>healthy</small></div>
-        <div className="legend"><span><i className="green" />Healthy <b>{healthy}</b></span><span><i className="amber" />Disease detected <b>{diseased}</b></span><span>Needs review <b>{data.total_predictions - healthy - diseased}</b></span></div>
+      <article className="panel"><div className="panel-heading"><p className="eyebrow">{t("RESULTS")}</p><h2>{t("Current plant health")}</h2></div>
+        <div className="health-ring" style={{ "--healthy": `${Math.round((healthy / total) * 100)}%` } as React.CSSProperties}><strong>{Math.round((healthy / total) * 100)}%</strong><small>{t("healthy")}</small></div>
+        <div className="legend"><span><i className="green" />{t("Healthy")} <b>{healthy}</b></span><span><i className="amber" />{t("Disease detected")} <b>{diseased}</b></span><span>{t("Needs review")} <b>{data.total_predictions - healthy - diseased}</b></span></div>
       </article>
     </section>
   </>;
@@ -239,59 +240,60 @@ function DiagnosisPage() {
 
   const result = diagnosis.data;
   return <>
-    <PageHeading eyebrow="LEAF CHECK" title="Leaf analysis" />
+    <PageHeading eyebrow={t("LEAF CHECK")} title={t("Leaf analysis")} />
     <section className="diagnosis-layout">
       <article className="panel upload-panel"
         onDragOver={e => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={e => { e.preventDefault(); setDragging(false); chooseFile(e.dataTransfer.files[0]); }}>
-        {preview ? <div className="image-preview"><img src={preview} alt="Selected leaf" /><button onClick={removeFile} aria-label="Remove image"><X /></button></div> : <label className={`upload-zone ${dragging ? "dragging" : ""}`}>
+        {preview ? <div className="image-preview"><img src={preview} alt={t("Selected leaf")} /><button onClick={removeFile} aria-label={t("Remove image")}><X /></button></div> : <label className={`upload-zone ${dragging ? "dragging" : ""}`}>
           <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => chooseFile(e.target.files?.[0])} />
-          <span className="upload-icon"><Camera /></span><b>Upload a photo or open your camera</b><small>Drop a JPG, PNG, or WEBP · 10 MB max</small>
+          <span className="upload-icon"><Camera /></span><b>{t("Upload a photo or open your camera")}</b><small>{t("Drop a JPG, PNG, or WEBP · 10 MB max")}</small>
         </label>}
-        {fileError && <div className="error-box">{fileError}</div>}
+        {fileError && <div className="error-box">{errorText(fileError)}</div>}
         <div className="form-grid">
-          <label>Tracked plant<select value={plantId} onChange={e => { setPlantId(e.target.value); setExpectedSpecies(plants.data?.find(p => p.id === e.target.value)?.species ?? ""); }}><option value="">Don't link to a plant</option>{plants.data?.map(plant => <option value={plant.id} key={plant.id}>{plant.name} · {plant.species}</option>)}</select></label>
-          <label>Expected species<select value={expectedSpecies} onChange={e => { setExpectedSpecies(e.target.value); if (plants.data?.find(p => p.id === plantId)?.species !== e.target.value) setPlantId(""); }}><option value="">Detect automatically</option>{species.data?.map(item => <option value={item.id} key={item.id}>{item.name_en || item.name}</option>)}</select></label>
-          <label className="full">Notes<textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Describe symptoms, when the photo was taken, or the plant's location..." /></label>
+          <label>{t("Tracked plant")}<select value={plantId} onChange={e => { setPlantId(e.target.value); setExpectedSpecies(plants.data?.find(p => p.id === e.target.value)?.species ?? ""); }}><option value="">{t("Don't link to a plant")}</option>{plants.data?.map(plant => <option value={plant.id} key={plant.id}>{plant.name} · {t(plant.species)}</option>)}</select></label>
+          <label>{t("Expected species")}<select value={expectedSpecies} onChange={e => { setExpectedSpecies(e.target.value); if (plants.data?.find(p => p.id === plantId)?.species !== e.target.value) setPlantId(""); }}><option value="">{t("Detect automatically")}</option>{species.data?.map(item => <option value={item.id} key={item.id}>{t(item.name_en || item.name)}</option>)}</select></label>
+          <label className="full">{t("Notes")}<textarea value={note} onChange={e => setNote(e.target.value)} placeholder={t("Describe symptoms, when the photo was taken, or the plant's location...")} /></label>
         </div>
-        {diagnosis.isError && <div className="error-box">{diagnosis.error instanceof Error ? diagnosis.error.message : "Unable to analyze the image."}</div>}
-        <button className="button-primary submit-diagnosis" disabled={!file || diagnosis.isPending} onClick={() => diagnosis.mutate()}>{diagnosis.isPending ? "Analyzing..." : "Analyze leaf"}</button>
+        {diagnosis.isError && <div className="error-box">{diagnosis.error instanceof Error ? errorText(diagnosis.error.message) : t("Unable to analyze the image.")}</div>}
+        <button className="button-primary submit-diagnosis" disabled={!file || diagnosis.isPending} onClick={() => diagnosis.mutate()}>{diagnosis.isPending ? t("Analyzing...") : t("Analyze leaf")}</button>
       </article>
       <article className="panel result-panel">
-        {!result ? <div className="empty-state"><Stethoscope /><h3>Diagnosis results</h3><p>Select a leaf photo and run the analysis to see results.</p></div> : <DiagnosisResult result={result} />}
+        {!result ? <div className="empty-state"><Stethoscope /><h3>{t("Diagnosis results")}</h3><p>{t("Select a leaf photo and run the analysis to see results.")}</p></div> : <DiagnosisResult result={result} />}
       </article>
     </section>
   </>;
 }
 
-function DiagnosisResult({ result }: { result: Diagnosis }) {
+function DiagnosisResult({ result: source }: { result: Diagnosis }) {
+  const result = guidance(source);
   const assessment = result.health_assessment;
   const unsupportedCrop = result.status === "unsupported_crop";
   const message = unsupportedCrop
-    ? "This plant species is outside the model's supported classes. No disease conclusion is available."
+    ? t("This plant species is outside the model's supported classes. No disease conclusion is available.")
     : result.message;
   return <div className="diagnosis-result">
-    <div className="result-heading"><span className={`status-badge ${result.status}`}>{statusLabel[result.status] ?? result.status}</span>{result.model && <small>Model {result.model.version}</small>}</div>
+    <div className="result-heading"><span className={`status-badge ${result.status}`}>{t(statusLabel[result.status]) || result.status}</span>{result.model && <small>{t("Model")} {result.model.version}</small>}</div>
     <h2>{diagnosisDisplayName(result)}</h2>
-    {result.plant?.name && <p className="result-plant">{result.plant.name}</p>}
+    {result.plant?.name && <p className="result-plant">{t(result.plant.name)}</p>}
     {result.prediction ? <>
-      {message && <div className="notice">{message}</div>}
-      <div className="confidence"><div><span>Confidence</span><b>{Math.round(result.prediction.confidence * 100)}%</b></div><div className="confidence-track"><i style={{ width: `${Math.round(result.prediction.confidence * 100)}%` }} /></div></div>
-      <div className="top-predictions"><p className="eyebrow">TOP 3 PREDICTIONS</p>{result.prediction.top_predictions.map((item, index) => <div key={item.class}><span>{index + 1}. {item.class.replace("___"," · ").replaceAll("_"," ")}</span><b>{Math.round(item.confidence * 100)}%</b></div>)}</div>
-    </> : <div className="notice">{message || "Unable to determine a disease from this image."}</div>}
-    {assessment && <div className="risk-row"><span>Risk level</span><b className={assessment.risk}>{riskLabel[assessment.risk]}</b></div>}
-    {(result.symptoms || unsupportedCrop) && <InfoBlock title="Symptoms" text={unsupportedCrop ? "The model has no matching class for the selected plant species." : result.symptoms ?? ""} />}
-    {(result.cause || unsupportedCrop) && <InfoBlock title="Possible cause" text={unsupportedCrop ? "This species is outside the model's supported training classes." : result.cause ?? ""} />}
-    <InfoBlock title="Recommendations" text={unsupportedCrop ? "Choose a supported plant species or retake the photo with a supported plant." : result.recommendation} />
-    {(result.prevention || unsupportedCrop) && <InfoBlock title="Prevention" text={unsupportedCrop ? "Check the supported species list before running another diagnosis." : result.prevention ?? ""} />}
-    {assessment?.scope && <p className="scope-note">This assessment covers visible leaf areas only; it does not assess roots, soil nutrition, or the whole plant.</p>}
-    {result.explainability?.heatmap && <div className="heatmap-block"><p className="eyebrow">{result.explainability.method === "grad-cam" ? "GRAD-CAM" : "INPUT-GRADIENT MAP (APPROXIMATION)"}</p><img src={result.explainability.heatmap} alt="Image areas that influenced the prediction" /></div>}
+      {message && <div className="notice">{t(message)}</div>}
+      <div className="confidence"><div><span>{t("Confidence")}</span><b>{Math.round(result.prediction.confidence * 100)}%</b></div><div className="confidence-track"><i style={{ width: `${Math.round(result.prediction.confidence * 100)}%` }} /></div></div>
+      <div className="top-predictions"><p className="eyebrow">{t("TOP 3 PREDICTIONS")}</p>{result.prediction.top_predictions.map((item, index) => <div key={item.class}><span>{index + 1}. {predictionName(item.class, item.canonical_class_id)}</span><b>{Math.round(item.confidence * 100)}%</b></div>)}</div>
+    </> : <div className="notice">{t(message) || t("Unable to determine a disease from this image.")}</div>}
+    {assessment && <div className="risk-row"><span>{t("Risk level")}</span><b className={assessment.risk}>{t(riskLabel[assessment.risk])}</b></div>}
+    {(result.symptoms || unsupportedCrop) && <InfoBlock title={t("Symptoms")} text={unsupportedCrop ? t("The model has no matching class for the selected plant species.") : result.symptoms ?? ""} />}
+    {(result.cause || unsupportedCrop) && <InfoBlock title={t("Possible cause")} text={unsupportedCrop ? t("This species is outside the model's supported training classes.") : result.cause ?? ""} />}
+    <InfoBlock title={t("Recommendations")} text={unsupportedCrop ? t("Choose a supported plant species or retake the photo with a supported plant.") : result.recommendation} />
+    {(result.prevention || unsupportedCrop) && <InfoBlock title={t("Prevention")} text={unsupportedCrop ? t("Check the supported species list before running another diagnosis.") : result.prevention ?? ""} />}
+    {assessment?.scope && <p className="scope-note">{t("This assessment covers visible leaf areas only; it does not assess roots, soil nutrition, or the whole plant.")}</p>}
+    {result.explainability?.heatmap && <div className="heatmap-block"><p className="eyebrow">{result.explainability.method === "grad-cam" ? t("GRAD-CAM") : t("INPUT-GRADIENT MAP (APPROXIMATION)")}</p><img src={result.explainability.heatmap} alt={t("Image areas that influenced the prediction")} /></div>}
   </div>;
 }
 
 function InfoBlock({ title, text }: { title: string; text: string }) {
-  return <div className="info-block"><b>{title}</b><p>{text}</p></div>;
+  return <div className="info-block"><b>{title}</b><p>{t(text)}</p></div>;
 }
 
 function usePrivateImage(path: string | null, attempt: number) {
@@ -316,8 +318,8 @@ function usePrivateImage(path: string | null, attempt: number) {
       .catch((reason: unknown) => {
         if (active) {
           setImageError(reason instanceof ApiError && reason.status === 404
-            ? "Image is unavailable."
-            : reason instanceof Error ? reason.message : "Could not load image.");
+            ? t("Image is unavailable.")
+            : reason instanceof Error ? reason.message : t("Could not load image."));
         }
       })
       .finally(() => {
@@ -351,11 +353,11 @@ function PrivateImage({
   const [attempt, retry] = useState(0);
   const [broken, setBroken] = useState("");
   const { imageUrl, imageError, loading } = usePrivateImage(path, attempt);
-  if ((imageError || (imageUrl && imageUrl === broken)) && className === "diagnosis-original-image") return <button type="button" className="button-secondary more-results" onClick={() => retry(attempt + 1)}>Photo unavailable · Try again</button>;
-  if (loading) return <div className={`${className} private-image-placeholder private-image-loading`} role="status" aria-label={loadingText}><span><i aria-hidden="true" />{loadingText}</span></div>;
-  if (imageUrl && imageUrl !== broken) return <img className={className} src={imageUrl} alt={alt} onError={() => setBroken(imageUrl)} />;
-  return <div className={`${className} private-image-placeholder`} role="img" aria-label={imageError || alt}>
-    {imageError ? <span>{unavailableText}</span> : fallback}
+  if ((imageError || (imageUrl && imageUrl === broken)) && className === "diagnosis-original-image") return <button type="button" className="button-secondary more-results" onClick={() => retry(attempt + 1)}>{t("Photo unavailable · Try again")}</button>;
+  if (loading) return <div className={`${className} private-image-placeholder private-image-loading`} role="status" aria-label={t(loadingText)}><span><i aria-hidden="true" />{t(loadingText)}</span></div>;
+  if (imageUrl && imageUrl !== broken) return <img className={className} src={imageUrl} alt={t(alt)} onError={() => setBroken(imageUrl)} />;
+  return <div className={`${className} private-image-placeholder`} role="img" aria-label={imageError ? errorText(imageError) : t(alt)}>
+    {imageError ? <span>{t(unavailableText)}</span> : fallback}
   </div>;
 }
 
@@ -427,44 +429,44 @@ function PlantsPage() {
   function openEdit(plant: Plant) { setEditing(plant); setName(plant.name); setSpeciesId(plant.species); setLocation(plant.location ?? ""); setNotes(plant.notes ?? ""); setImageFile(null); setError(""); setOpen(true); }
 
   return <>
-    <PageHeading eyebrow="PLANT MANAGEMENT" title="My plants" action={<button className="button-primary" onClick={openAdd}>+ Add plant</button>} />
-    {plants.isLoading ? <div className="page-loading">Loading plants...</div> : plants.data?.length ? <section className="plant-grid-page">{plants.data.map(plant => {
+    <PageHeading eyebrow={t("PLANT MANAGEMENT")} title={t("My plants")} action={<button className="button-primary" onClick={openAdd}>{t("+ Add plant")}</button>} />
+    {plants.isLoading ? <div className="page-loading">{t("Loading plants...")}</div> : plants.data?.length ? <section className="plant-grid-page">{plants.data.map(plant => {
       const linkedDiagnoses = (diagnoses.data ?? [])
         .filter(diagnosis => diagnosis.tracked_plant_id === plant.id)
         .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
       const latestDiagnosis = linkedDiagnoses[0];
       return <article className="plant-card-page" key={plant.id}>
         <div className="plant-card-photo">
-          <PrivateImage path={plant.image_path ? `/api/v1/my-plants/${encodeURIComponent(plant.id)}/image?inline=true` : null} alt={`${plant.name} photo`} className="plant-card-icon" fallback={<Sprout size={32} />} />
+          <PrivateImage path={plant.image_path ? `/api/v1/my-plants/${encodeURIComponent(plant.id)}/image?inline=true` : null} alt={isVi() ? `Ảnh ${plant.name}` : `${plant.name} photo`} className="plant-card-icon" fallback={<Sprout size={32} />} />
         </div>
         <div className="plant-card-details">
-          <p className="eyebrow">{plant.species}</p>
+          <p className="eyebrow">{t(plant.species)}</p>
           <h2>{plant.name}</h2>
-          <p className="plant-card-location"><b>Location:</b> {plant.location || "Not set"}</p>
-          <p className="muted plant-card-notes">{plant.notes || "No notes yet."}</p>
+          <p className="plant-card-location"><b>{t("Location:")}</b> {plant.location || t("Not set")}</p>
+          <p className="muted plant-card-notes">{plant.notes || t("No notes yet.")}</p>
         </div>
-        <section className="plant-health-summary" aria-label={`Diagnosis status for ${plant.name}`}>
+        <section className="plant-health-summary" aria-label={isVi() ? `Tình trạng của ${plant.name}` : `Diagnosis status for ${plant.name}`}>
           <div className="plant-health-heading">
-            <p className="eyebrow">LATEST LINKED DIAGNOSIS</p>
-            <NavLink className="button-secondary plant-diagnose-button" to={`/diagnosis?plant_id=${encodeURIComponent(plant.id)}`}>Diagnose this plant</NavLink>
+            <p className="eyebrow">{t("LATEST LINKED DIAGNOSIS")}</p>
+            <NavLink className="button-secondary plant-diagnose-button" to={`/diagnosis?plant_id=${encodeURIComponent(plant.id)}`}>{t("Diagnose this plant")}</NavLink>
           </div>
           <div className="plant-health-copy">
-            {diagnoses.isLoading ? <p className="muted">Loading diagnosis history...</p> : diagnoses.isError ? <p className="error-text">Unable to load diagnosis history.</p> : latestDiagnosis ? <>
-              <div className="plant-health-title"><b>{diagnosisDisplayName(latestDiagnosis)}</b><span className={`status-badge ${latestDiagnosis.status}`}>{statusLabel[latestDiagnosis.status] ?? latestDiagnosis.status}</span></div>
-              <small>{latestDiagnosis.created_at ? new Date(latestDiagnosis.created_at).toLocaleString("en-US") : "Date unavailable"} · {Math.round((latestDiagnosis.prediction?.confidence ?? latestDiagnosis.confidence) * 100)}% confidence</small>
-            </> : <p className="muted">No diagnosis is linked to this plant yet.</p>}
-            {linkedDiagnoses.length > 0 && <NavLink className="plant-history-link" to={`/history?plant_id=${encodeURIComponent(plant.id)}`}>View history ({linkedDiagnoses.length})</NavLink>}
+            {diagnoses.isLoading ? <p className="muted">{t("Loading diagnosis history...")}</p> : diagnoses.isError ? <p className="error-text">{t("Unable to load diagnosis history.")}</p> : latestDiagnosis ? <>
+              <div className="plant-health-title"><b>{diagnosisDisplayName(latestDiagnosis)}</b><span className={`status-badge ${latestDiagnosis.status}`}>{t(statusLabel[latestDiagnosis.status]) || latestDiagnosis.status}</span></div>
+              <small>{latestDiagnosis.created_at ? new Date(latestDiagnosis.created_at).toLocaleString(locale()) : t("Date unavailable")} · {Math.round((latestDiagnosis.prediction?.confidence ?? latestDiagnosis.confidence) * 100)}{t("% confidence")}</small>
+            </> : <p className="muted">{t("No diagnosis is linked to this plant yet.")}</p>}
+            {linkedDiagnoses.length > 0 && <NavLink className="plant-history-link" to={`/history?plant_id=${encodeURIComponent(plant.id)}`}>{t("View history (")}{linkedDiagnoses.length})</NavLink>}
           </div>
         </section>
-        <div className="card-actions"><button className="button-secondary" onClick={() => openEdit(plant)}>Edit</button><button className="button-danger" onClick={() => remove.mutate(plant.id)}>Delete</button></div>
+        <div className="card-actions"><button className="button-secondary" onClick={() => openEdit(plant)}>{t("Edit")}</button><button className="button-danger" onClick={() => remove.mutate(plant.id)}>{t("Delete")}</button></div>
       </article>;
-    })}</section> : <div className="panel empty-state"><Sprout /><h3>No plants tracked</h3><p>Add a plant to link diagnoses and track its history.</p><button className="button-primary" onClick={openAdd}>Add your first plant</button></div>}
-    {open && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setOpen(false); }}><section className="modal"><div className="modal-heading"><div><p className="eyebrow">{editing ? "EDIT PLANT" : "NEW PLANT"}</p><h2>{editing ? "Update plant details" : "Create a plant profile"}</h2></div><button className="icon-button" onClick={() => setOpen(false)} aria-label="Close dialog"><X /></button></div><form className="plant-form" onSubmit={e => { e.preventDefault(); setError(""); save.mutate(); }}>
-      <label>Plant name<input value={name} onChange={e => setName(e.target.value)} required maxLength={120} /></label>
-      <label>Supported species<select value={speciesId} onChange={e => setSpeciesId(e.target.value)} required>{species.data?.map(item => <option key={item.id} value={item.id}>{item.name_en || item.name}</option>)}</select></label>
-      <label className="plant-photo-label">Photo of your plant
+    })}</section> : <div className="panel empty-state"><Sprout /><h3>{t("No plants tracked")}</h3><p>{t("Add a plant to link diagnoses and track its history.")}</p><button className="button-primary" onClick={openAdd}>{t("Add your first plant")}</button></div>}
+    {open && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setOpen(false); }}><section className="modal"><div className="modal-heading"><div><p className="eyebrow">{editing ? t("EDIT PLANT") : t("NEW PLANT")}</p><h2>{editing ? t("Update plant details") : t("Create a plant profile")}</h2></div><button className="icon-button" onClick={() => setOpen(false)} aria-label={t("Close dialog")}><X /></button></div><form className="plant-form" onSubmit={e => { e.preventDefault(); setError(""); save.mutate(); }}>
+      <label>{t("Plant name")}<input value={name} onChange={e => setName(e.target.value)} required maxLength={120} /></label>
+      <label>{t("Supported species")}<select value={speciesId} onChange={e => setSpeciesId(e.target.value)} required>{species.data?.map(item => <option key={item.id} value={item.id}>{t(item.name_en || item.name)}</option>)}</select></label>
+      <label className="plant-photo-label">{t("Photo of your plant")}
         <div className="plant-photo-preview">
-          {imagePreview ? <img src={imagePreview} alt="Selected plant" /> : editing?.image_path ? <PrivateImage path={`/api/v1/my-plants/${encodeURIComponent(editing.id)}/image?inline=true`} alt={`${editing.name} photo`} className="plant-photo-image" fallback={<Sprout size={28} />} /> : <div className="plant-photo-placeholder"><Sprout size={28} /><span>No photo added</span></div>}
+          {imagePreview ? <img src={imagePreview} alt={t("Selected plant")} /> : editing?.image_path ? <PrivateImage path={`/api/v1/my-plants/${encodeURIComponent(editing.id)}/image?inline=true`} alt={isVi() ? `Ảnh ${editing.name}` : `${editing.name} photo`} className="plant-photo-image" fallback={<Sprout size={28} />} /> : <div className="plant-photo-placeholder"><Sprout size={28} /><span>{t("No photo added")}</span></div>}
         </div>
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
           const file = event.target.files?.[0];
@@ -484,12 +486,12 @@ function PlantsPage() {
           setError("");
           setImageFile(file);
         }} />
-        <small>JPG, PNG, or WEBP · 10 MB maximum</small>
+        <small>{t("JPG, PNG, or WEBP · 10 MB maximum")}</small>
       </label>
-      <label>Growing location<input value={location} onChange={e => setLocation(e.target.value)} maxLength={120} /></label>
-      <label>Notes<textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} /></label>
-      {error && <div className="error-box">{error}</div>}
-      <div className="modal-actions"><button type="button" className="button-secondary" onClick={() => setOpen(false)}>Cancel</button><button className="button-primary" disabled={save.isPending}>{save.isPending ? "Saving..." : "Save plant"}</button></div>
+      <label>{t("Growing location")}<input value={location} onChange={e => setLocation(e.target.value)} maxLength={120} /></label>
+      <label>{t("Notes")}<textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} /></label>
+      {error && <div className="error-box">{errorText(error)}</div>}
+      <div className="modal-actions"><button type="button" className="button-secondary" onClick={() => setOpen(false)}>{t("Cancel")}</button><button className="button-primary" disabled={save.isPending}>{save.isPending ? t("Saving...") : t("Save plant")}</button></div>
     </form></section></div>}
   </>;
 }
@@ -529,43 +531,44 @@ function HistoryPage() {
     queryFn: () => apiRequest<Diagnosis>(`/api/v1/diagnoses/${encodeURIComponent(selectedId)}`),
     enabled: Boolean(selectedId),
   });
-  const filtered = history.data?.filter(item => [item.plant?.name, item.disease?.name, item.note,
-    plants.data?.find(p => p.id === item.tracked_plant_id)?.name].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+  const filtered = history.data?.filter(item => matches(search, [item.plant?.name, item.disease?.name, item.note,
+    plants.data?.find(p => p.id === item.tracked_plant_id)?.name], item.disease));
   const selectedSummary = history.data?.find(item => item.id === selectedId);
-  const detail = selectedDiagnosis.data ?? selectedSummary;
+  const saved = selectedDiagnosis.data ?? selectedSummary;
+  const detail = saved && guidance(saved);
   const detailRecommendation = detail?.status === "unsupported_crop"
-    ? "Choose a supported plant species or retake the photo with a supported plant."
+    ? t("Choose a supported plant species or retake the photo with a supported plant.")
     : detail?.recommendation;
   return <>
-    <PageHeading eyebrow="HISTORY" title="Diagnosis history" />
-    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by plant, disease or note" /></label><select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option><option value="diagnosed">Disease detected</option><option value="healthy">Healthy</option><option value="uncertain">Uncertain</option><option value="unsupported_crop">Unsupported crop</option></select>
-      <select aria-label="Tracked plant" value={trackedPlantId} onChange={e => navigate(e.target.value ? "/history?plant_id="+encodeURIComponent(e.target.value) : "/history")}>
-        <option value="">All plants</option>{plants.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+    <PageHeading eyebrow={t("HISTORY")} title={t("Diagnosis history")} />
+    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("Search by plant, disease or note")} /></label><select value={status} onChange={e => setStatus(e.target.value)}><option value="">{t("All statuses")}</option><option value="diagnosed">{t("Disease detected")}</option><option value="healthy">{t("Healthy")}</option><option value="uncertain">{t("Uncertain")}</option><option value="unsupported_crop">{t("Unsupported crop")}</option></select>
+      <select aria-label={t("Tracked plant")} value={trackedPlantId} onChange={e => navigate(e.target.value ? "/history?plant_id="+encodeURIComponent(e.target.value) : "/history")}>
+        <option value="">{t("All plants")}</option>{plants.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select></section>
-    <p className="history-help">{trackedPlantId ? "Showing diagnosis results linked to this plant. Select a result to review its saved prediction and care guidance." : "Select a result to review its saved prediction and care guidance."}</p>
-    {history.isError ? <button className="button-secondary" onClick={() => history.refetch()}>History unavailable · Retry</button> : history.isLoading ? <div className="page-loading">Loading history...</div> : filtered?.length ? <section className="history-list">{filtered.slice(0, limit).map(item => <button type="button" className="history-row history-row-button" key={item.id} onClick={() => setSelectedId(item.id)} aria-label={`View saved diagnosis for ${item.plant?.name || "plant"}`}>
-      <PrivateImage path={`/api/v1/diagnoses/${encodeURIComponent(item.id)}/image?inline=true&thumbnail=true`} className="history-thumb" alt="Leaf preview" loadingText="" unavailableText="—" fallback={<Leaf />} />
-      <span className="history-copy"><b>{diagnosisDisplayName(item)}</b><small>{item.plant?.name || "No plant linked"} · {item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}</small></span>
+    <p className="history-help">{trackedPlantId ? t("Showing diagnosis results linked to this plant. Select a result to review its saved prediction and care guidance.") : t("Select a result to review its saved prediction and care guidance.")}</p>
+    {history.isError ? <button className="button-secondary" onClick={() => history.refetch()}>{t("History unavailable · Retry")}</button> : history.isLoading ? <div className="page-loading">{t("Loading history...")}</div> : filtered?.length ? <section className="history-list">{filtered.slice(0, limit).map(item => <button type="button" className="history-row history-row-button" key={item.id} onClick={() => setSelectedId(item.id)} aria-label={`${isVi() ? "Xem chẩn đoán của" : "View saved diagnosis for"} ${t(item.plant?.name || "Plant")}`}>
+      <PrivateImage path={`/api/v1/diagnoses/${encodeURIComponent(item.id)}/image?inline=true&thumbnail=true`} className="history-thumb" alt={t("Leaf preview")} loadingText="" unavailableText="—" fallback={<Leaf />} />
+      <span className="history-copy"><b>{diagnosisDisplayName(item)}</b><small>{t(item.plant?.name) || t("No plant linked")} · {item.created_at ? new Date(item.created_at).toLocaleString(locale()) : ""}</small></span>
       <strong>{item.confidence ? `${Math.round(item.confidence * 100)}%` : "-"}</strong>
-      <span className={`status-badge ${item.status}`}>{statusLabel[item.status] ?? item.status}</span>
-    </button>)}</section> : <div className="panel empty-state"><ClipboardList /><h3>No diagnosis history</h3><p>{search || status || trackedPlantId ? "No matching diagnoses." : "Your diagnosis results will appear here."}</p></div>}
-    {filtered && filtered.length > limit && <button className="button-secondary more-results" onClick={() => setLimit(limit + 10)}>Show more</button>}
+      <span className={`status-badge ${item.status}`}>{t(statusLabel[item.status]) || item.status}</span>
+    </button>)}</section> : <div className="panel empty-state"><ClipboardList /><h3>{t("No diagnosis history")}</h3><p>{search || status || trackedPlantId ? t("No matching diagnoses.") : t("Your diagnosis results will appear here.")}</p></div>}
+    {filtered && filtered.length > limit && <button className="button-secondary more-results" onClick={() => setLimit(limit + 10)}>{t("Show more")}</button>}
     {selectedId && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeDetail(); }}>
       <section className="modal diagnosis-detail-modal" role="dialog" aria-modal="true" aria-labelledby="diagnosis-detail-title">
-        <div className="modal-heading"><div><p className="eyebrow">SAVED DIAGNOSIS</p><h2 id="diagnosis-detail-title">{detail ? diagnosisDisplayName(detail) : "Diagnosis details"}</h2></div><button type="button" className="icon-button" onClick={closeDetail} autoFocus aria-label="Close diagnosis details"><X /></button></div>
-        {selectedDiagnosis.isLoading && !selectedDiagnosis.data ? <div className="page-loading">Loading diagnosis details...</div> : null}
-        {selectedDiagnosis.isError ? <div className="error-box">Could not load the saved diagnosis details. The summary remains available below.</div> : null}
+        <div className="modal-heading"><div><p className="eyebrow">{t("SAVED DIAGNOSIS")}</p><h2 id="diagnosis-detail-title">{detail ? diagnosisDisplayName(detail) : t("Diagnosis details")}</h2></div><button type="button" className="icon-button" onClick={closeDetail} autoFocus aria-label={t("Close diagnosis details")}><X /></button></div>
+        {selectedDiagnosis.isLoading && !selectedDiagnosis.data ? <div className="page-loading">{t("Loading diagnosis details...")}</div> : null}
+        {selectedDiagnosis.isError ? <div className="error-box">{t("Could not load the saved diagnosis details. The summary remains available below.")}</div> : null}
         {detail ? <>
-          <PrivateImage path={`/api/v1/diagnoses/${encodeURIComponent(detail.id)}/image?inline=true`} alt="Original leaf photo for this diagnosis" className="diagnosis-original-image" loadingText="Loading original photo..." unavailableText="Original photo unavailable" fallback={<span>Original photo unavailable</span>} />
-          <div className="diagnosis-detail-meta"><span>{detail.plant?.name || "No plant linked"}</span><span className={`status-badge ${detail.status}`}>{statusLabel[detail.status] ?? detail.status}</span></div>
-          <p className="muted">{detail.created_at ? new Date(detail.created_at).toLocaleString("en-US") : ""}</p>
-          <div className="diagnosis-detail-confidence"><b>Confidence</b><strong>{Math.round((detail.prediction?.confidence ?? detail.confidence) * 100)}%</strong></div>
-          {detail.prediction?.top_predictions?.length ? <section className="diagnosis-detail-section"><h3>Top predictions</h3>{detail.prediction.top_predictions.map((prediction, index) => <div className="diagnosis-prediction-row" key={prediction.canonical_class_id ?? `${prediction.class}-${index}`}><span>{prediction.class.replace("___"," · ").replaceAll("_", " ")}</span><b>{Math.round(prediction.confidence * 100)}%</b></div>)}</section> : null}
-          {detail.symptoms ? <section className="diagnosis-detail-section"><h3>Symptoms</h3><p>{detail.symptoms}</p></section> : null}
-          {detail.cause && <section className="diagnosis-detail-section"><h3>Possible cause</h3><p>{detail.cause}</p></section>}
-          {detail.prevention && <section className="diagnosis-detail-section"><h3>Prevention</h3><p>{detail.prevention}</p></section>}
-          {detail.note && <section className="diagnosis-detail-section"><h3>Your notes</h3><p>{detail.note}</p></section>}
-          {detailRecommendation ? <section className="diagnosis-detail-section"><h3>Care guidance</h3><p>{detailRecommendation}</p></section> : null}
+          <PrivateImage path={`/api/v1/diagnoses/${encodeURIComponent(detail.id)}/image?inline=true`} alt={t("Original leaf photo for this diagnosis")} className="diagnosis-original-image" loadingText={t("Loading original photo...")} unavailableText={t("Original photo unavailable")} fallback={<span>{t("Original photo unavailable")}</span>} />
+          <div className="diagnosis-detail-meta"><span>{t(detail.plant?.name) || t("No plant linked")}</span><span className={`status-badge ${detail.status}`}>{t(statusLabel[detail.status]) || detail.status}</span></div>
+          <p className="muted">{detail.created_at ? new Date(detail.created_at).toLocaleString(locale()) : ""}</p>
+          <div className="diagnosis-detail-confidence"><b>{t("Confidence")}</b><strong>{Math.round((detail.prediction?.confidence ?? detail.confidence) * 100)}%</strong></div>
+          {detail.prediction?.top_predictions?.length ? <section className="diagnosis-detail-section"><h3>{t("Top predictions")}</h3>{detail.prediction.top_predictions.map((prediction, index) => <div className="diagnosis-prediction-row" key={prediction.canonical_class_id ?? `${prediction.class}-${index}`}><span>{predictionName(prediction.class, prediction.canonical_class_id)}</span><b>{Math.round(prediction.confidence * 100)}%</b></div>)}</section> : null}
+          {detail.symptoms ? <section className="diagnosis-detail-section"><h3>{t("Symptoms")}</h3><p>{t(detail.symptoms)}</p></section> : null}
+          {detail.cause && <section className="diagnosis-detail-section"><h3>{t("Possible cause")}</h3><p>{t(detail.cause)}</p></section>}
+          {detail.prevention && <section className="diagnosis-detail-section"><h3>{t("Prevention")}</h3><p>{t(detail.prevention)}</p></section>}
+          {detail.note && <section className="diagnosis-detail-section"><h3>{t("Your notes")}</h3><p>{detail.note}</p></section>}
+          {detailRecommendation ? <section className="diagnosis-detail-section"><h3>{t("Care guidance")}</h3><p>{t(detailRecommendation)}</p></section> : null}
         </> : null}
       </section>
     </div>}
@@ -575,26 +578,26 @@ function HistoryPage() {
 type Disease = { id: string; code: string; canonical_class_id?: string | null; plant: string; name: string; name_vi: string; pathogen?: string; symptoms: string; conditions: string; treatment: string; prevention: string };
 
 function diseaseDisplayName(disease: Disease) {
-  if (disease.name) return disease.name;
+  if (disease.name) return diseaseText(disease);
   const words = disease.code.split("__").pop()?.replace(/_/g, " ");
-  return words ? words.replace(/\b\w/g, character => character.toUpperCase()) : "Unknown disease";
+  return words ? words.replace(/\b\w/g, character => character.toUpperCase()) : t("Unknown disease");
 }
 
 function DiseaseGuidance({ disease }: { disease: Disease }) {
   const [expanded, setExpanded] = useState(false);
-  const copy = disease;
+  const copy = (isVi() && entryVi(disease)) || disease;
   const panelId = `disease-guidance-${disease.id}`;
   return <section className={`disease-guidance ${expanded ? "expanded" : ""}`}>
     <button className="disease-guidance-toggle" type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)}>
-      <span>Causes and care guidance</span><ChevronDown size={18} aria-hidden="true" />
+      <span>{t("Causes and care guidance")}</span><ChevronDown size={18} aria-hidden="true" />
     </button>
     <div className="disease-guidance-panel" id={panelId} aria-hidden={!expanded}>
       <div className="disease-guidance-content">
-        <p><b>Pathogen:</b> {disease.pathogen || "Not applicable"}</p>
-        <p><b>Symptoms:</b> {copy.symptoms}</p>
-        <p><b>Conditions:</b> {copy.conditions}</p>
-        <p><b>Treatment:</b> {copy.treatment}</p>
-        <p><b>Prevention:</b> {copy.prevention}</p>
+        <p><b>{t("Pathogen:")}</b> {copy.pathogen || t("Not applicable")}</p>
+        <p><b>{t("Symptoms:")}</b> {copy.symptoms}</p>
+        <p><b>{t("Conditions:")}</b> {copy.conditions}</p>
+        <p><b>{t("Treatment:")}</b> {copy.treatment}</p>
+        <p><b>{t("Prevention:")}</b> {copy.prevention}</p>
       </div>
     </div>
   </section>;
@@ -607,9 +610,9 @@ function DiseaseSample({ disease }: { disease: Disease }) {
     : "";
   return <figure className="disease-sample">
     {imagePath && !unavailable
-      ? <img src={imagePath} alt={`PlantVillage reference photo for ${disease.name} on ${disease.plant}`} loading="lazy" decoding="async" onError={() => setUnavailable(true)} />
-      : <div className="disease-sample-placeholder"><Leaf size={32} /><span>Sample image unavailable</span></div>}
-    <figcaption>Reference photo · <a href="https://huggingface.co/datasets/mohanty/PlantVillage" target="_blank" rel="noreferrer">PlantVillage, CC BY-SA 3.0</a></figcaption>
+      ? <img src={imagePath} alt={isVi() ? `Ảnh mẫu PlantVillage · ${t(disease.plant)} · ${diseaseText(disease)}` : `PlantVillage reference photo for ${disease.name} on ${disease.plant}`} loading="lazy" decoding="async" onError={() => setUnavailable(true)} />
+      : <div className="disease-sample-placeholder"><Leaf size={32} /><span>{t("Sample image unavailable")}</span></div>}
+    <figcaption>{t("Reference photo ·")} <a href="https://huggingface.co/datasets/mohanty/PlantVillage" target="_blank" rel="noreferrer">PlantVillage, CC BY-SA 3.0</a></figcaption>
   </figure>;
 }
 
@@ -618,26 +621,26 @@ function DiseasesPage() {
   const [plant, setPlant] = useState("");
   const catalog = useQuery({ queryKey: ["disease-catalog"], queryFn: () => apiRequest<Disease[]>("/api/v1/diseases") });
   const diseases = (catalog.data ?? []).filter(d => (!plant || plant === d.plant) &&
-    [d.name, d.pathogen, d.code, d.plant].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+    matches(search, [d.name, d.pathogen, d.code, d.plant], d));
   const plants = Array.from(new Set((catalog.data ?? []).map(item => item.plant))).sort();
   return <>
-    <PageHeading eyebrow="PLANT KNOWLEDGE" title="Disease library" />
+    <PageHeading eyebrow={t("PLANT KNOWLEDGE")} title={t("Disease library")} />
     <section className="library-summary">
-      <div className="library-summary-card"><span className="library-summary-icon library-summary-diseases"><Bug size={20} /></span><span className="library-summary-copy"><b>{catalog.data?.length ?? "-"}</b><span>library entries</span></span></div>
-      <div className="library-summary-card"><span className="library-summary-icon library-summary-species"><Sprout size={20} /></span><span className="library-summary-copy"><b>{plants.length}</b><span>plant species</span></span></div>
+      <div className="library-summary-card"><span className="library-summary-icon library-summary-diseases"><Bug size={20} /></span><span className="library-summary-copy"><b>{catalog.data?.length ?? "-"}</b><span>{t("library entries")}</span></span></div>
+      <div className="library-summary-card"><span className="library-summary-icon library-summary-species"><Sprout size={20} /></span><span className="library-summary-copy"><b>{plants.length}</b><span>{t("plant species")}</span></span></div>
     </section>
-    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search diseases..." /></label><select aria-label="Plant type" value={plant} onChange={e => setPlant(e.target.value)}><option value="">All plant types</option>{plants.map(item => <option key={item} value={item}>{item}</option>)}</select></section>
-    <p className="history-help">{diseases.length} of {catalog.data?.length ?? 0} entries</p>
-    {catalog.isError ? <button className="button-secondary" onClick={() => catalog.refetch()}>Library unavailable · Retry</button> : catalog.isLoading ? <div className="page-loading">Loading library...</div> : diseases.length ? <section className="disease-grid">{diseases.map(disease => {
-      const copy = disease;
+    <section className="toolbar"><label><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("Search diseases...")} /></label><select aria-label={t("Plant type")} value={plant} onChange={e => setPlant(e.target.value)}><option value="">{t("All plant types")}</option>{plants.map(item => <option key={item} value={item}>{t(item)}</option>)}</select></section>
+    <p className="history-help">{diseases.length} {t("of")} {catalog.data?.length ?? 0} {t("entries")}</p>
+    {catalog.isError ? <button className="button-secondary" onClick={() => catalog.refetch()}>{t("Library unavailable · Retry")}</button> : catalog.isLoading ? <div className="page-loading">{t("Loading library...")}</div> : diseases.length ? <section className="disease-grid">{diseases.map(disease => {
+      const copy = (isVi() && entryVi(disease)) || disease;
       return <article className="disease-card" key={disease.id}>
         <DiseaseSample disease={disease} />
-        <p className="eyebrow">{disease.plant}</p>
+        <p className="eyebrow">{t(disease.plant)}</p>
         <h2>{diseaseDisplayName(disease)}</h2>
         <p>{copy.symptoms}</p>
         <DiseaseGuidance disease={disease} />
       </article>;
-    })}</section> : <div className="panel empty-state"><Leaf /><h3>No matching diseases</h3><p>Try changing your search or plant filter.</p></div>}
+    })}</section> : <div className="panel empty-state"><Leaf /><h3>{t("No matching diseases")}</h3><p>{t("Try changing your search or plant filter.")}</p></div>}
   </>;
 }
 
@@ -675,30 +678,30 @@ function CarePage() {
   const openReminders = reminders.data?.filter(reminder => !reminder.completed).length;
 
   return <>
-    <PageHeading eyebrow="PLANT CARE" title="Care schedule" />
+    <PageHeading eyebrow={t("PLANT CARE")} title={t("Care schedule")} />
     <section className="care-overview">
-      <div className="care-overview-copy"><span className="care-overview-icon"><Sprout size={24} /></span><div><p className="eyebrow">HEALTHY PLANTS START WITH GOOD ROUTINES</p><h2>Build a simple care routine</h2><p>Log completed activities and schedule reminders so every plant gets timely care.</p></div></div>
-      <div className="care-overview-stats"><div><b>{logs.data?.length ?? (logs.isLoading ? "…" : "—")}</b><span>Activities logged</span></div><div><b>{openReminders ?? (reminders.isLoading ? "…" : "—")}</b><span>Tasks to do</span></div></div>
+      <div className="care-overview-copy"><span className="care-overview-icon"><Sprout size={24} /></span><div><p className="eyebrow">{t("HEALTHY PLANTS START WITH GOOD ROUTINES")}</p><h2>{t("Build a simple care routine")}</h2><p>{t("Log completed activities and schedule reminders so every plant gets timely care.")}</p></div></div>
+      <div className="care-overview-stats"><div><b>{logs.data?.length ?? (logs.isLoading ? "…" : "—")}</b><span>{t("Activities logged")}</span></div><div><b>{openReminders ?? (reminders.isLoading ? "…" : "—")}</b><span>{t("Tasks to do")}</span></div></div>
     </section>
-    {error && <div className="error-box care-error">{error}</div>}
+    {error && <div className="error-box care-error">{errorText(error)}</div>}
     <section className="care-form-grid">
-      <article className="panel care-form-panel"><div className="care-panel-heading"><span className="care-panel-icon"><ClipboardList size={20} /></span><div><p className="eyebrow">CARE LOG</p><h2>Log an activity</h2><p>Record something you have done for your plant.</p></div></div><form className="plant-form" onSubmit={e => { e.preventDefault(); setError(""); careMutation.mutate(); }}>
-        <label>Activity<select value={kind} onChange={e => setKind(e.target.value)}><option>Leaf check</option><option>Watering</option><option>Fertilizing</option><option>Pruning</option><option>Disease treatment</option><option>Other</option></select></label>
-        <label>Plant<select value={plantId} onChange={e => setPlantId(e.target.value)}><option value="">All plants</option>{plants.data?.map(plant => <option key={plant.id} value={plant.id}>{plant.name}</option>)}</select></label>
-        <label>Notes<textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Add a note about this activity..." /></label>
-        <button className="button-primary" disabled={careMutation.isPending}>{careMutation.isPending ? "Saving..." : "Save care log"}</button>
+      <article className="panel care-form-panel"><div className="care-panel-heading"><span className="care-panel-icon"><ClipboardList size={20} /></span><div><p className="eyebrow">{t("CARE LOG")}</p><h2>{t("Log an activity")}</h2><p>{t("Record something you have done for your plant.")}</p></div></div><form className="plant-form" onSubmit={e => { e.preventDefault(); setError(""); careMutation.mutate(); }}>
+        <label>{t("Activity")}<select value={kind} onChange={e => setKind(e.target.value)}><option value="Leaf check">{t("Leaf check")}</option><option value="Watering">{t("Watering")}</option><option value="Fertilizing">{t("Fertilizing")}</option><option value="Pruning">{t("Pruning")}</option><option value="Disease treatment">{t("Disease treatment")}</option><option value="Other">{t("Other")}</option></select></label>
+        <label>{t("Plant")}<select value={plantId} onChange={e => setPlantId(e.target.value)}><option value="">{t("All plants")}</option>{plants.data?.map(plant => <option key={plant.id} value={plant.id}>{plant.name}</option>)}</select></label>
+        <label>{t("Notes")}<textarea value={note} onChange={e => setNote(e.target.value)} placeholder={t("Add a note about this activity...")} /></label>
+        <button className="button-primary" disabled={careMutation.isPending}>{careMutation.isPending ? t("Saving...") : t("Save care log")}</button>
       </form></article>
-      <article className="panel care-form-panel"><div className="care-panel-heading"><span className="care-panel-icon reminder"><Bell size={20} /></span><div><p className="eyebrow">REMINDERS</p><h2>Schedule plant care</h2><p>Choose a task and when you want to be reminded.</p></div></div><form className="plant-form" onSubmit={e => { e.preventDefault(); if (dueAt && !Number.isNaN(Date.parse(dueAt))) { setError(""); reminderMutation.mutate(); } }}>
-        <label>Task<select value={reminderKind} onChange={e => setReminderKind(e.target.value)}><option>Watering</option><option>Leaf check</option><option>Fertilizing</option><option>Pruning</option><option>Disease treatment</option><option>Other</option></select></label>
-        <label>Plant<select value={reminderPlantId} onChange={e => setReminderPlantId(e.target.value)}><option value="">All plants</option>{plants.data?.map(plant => <option key={plant.id} value={plant.id}>{plant.name}</option>)}</select></label>
-        <label>Date and time<input type="datetime-local" value={dueAt} onChange={e => setDueAt(e.target.value)} required /></label>
-        <label>Notes<textarea value={reminderNote} onChange={e => setReminderNote(e.target.value)} placeholder="Add an optional note..." /></label>
-        <button className="button-primary" disabled={reminderMutation.isPending}>{reminderMutation.isPending ? "Creating..." : "Create reminder"}</button>
+      <article className="panel care-form-panel"><div className="care-panel-heading"><span className="care-panel-icon reminder"><Bell size={20} /></span><div><p className="eyebrow">{t("REMINDERS")}</p><h2>{t("Schedule plant care")}</h2><p>{t("Choose a task and when you want to be reminded.")}</p></div></div><form className="plant-form" onSubmit={e => { e.preventDefault(); if (dueAt && !Number.isNaN(Date.parse(dueAt))) { setError(""); reminderMutation.mutate(); } }}>
+        <label>{t("Task")}<select value={reminderKind} onChange={e => setReminderKind(e.target.value)}><option value="Watering">{t("Watering")}</option><option value="Leaf check">{t("Leaf check")}</option><option value="Fertilizing">{t("Fertilizing")}</option><option value="Pruning">{t("Pruning")}</option><option value="Disease treatment">{t("Disease treatment")}</option><option value="Other">{t("Other")}</option></select></label>
+        <label>{t("Plant")}<select value={reminderPlantId} onChange={e => setReminderPlantId(e.target.value)}><option value="">{t("All plants")}</option>{plants.data?.map(plant => <option key={plant.id} value={plant.id}>{plant.name}</option>)}</select></label>
+        <label>{t("Date and time")}<input type="datetime-local" value={dueAt} onChange={e => setDueAt(e.target.value)} required /></label>
+        <label>{t("Notes")}<textarea value={reminderNote} onChange={e => setReminderNote(e.target.value)} placeholder={t("Add an optional note...")} /></label>
+        <button className="button-primary" disabled={reminderMutation.isPending}>{reminderMutation.isPending ? t("Creating...") : t("Create reminder")}</button>
       </form></article>
     </section>
     <section className="care-content-grid">
-      <article className="panel care-list-panel"><div className="care-list-heading"><div><p className="eyebrow">CARE LOG</p><h2>Recent activity</h2></div><span className="care-list-count">{logs.data?.length ?? (logs.isLoading ? "…" : "—")}</span></div>{logs.isLoading ? <div className="page-loading">Loading care logs...</div> : logs.isError ? <div className="error-box">{logs.error instanceof Error ? logs.error.message : "Unable to load care logs."}</div> : logs.data?.length ? <div className="care-timeline">{logs.data.map(log => <div className="care-timeline-item" key={log.id}><span className="care-timeline-icon"><Sprout size={18} /></span><div className="care-timeline-copy"><div><b>{log.kind}</b><time>{new Date(log.occurred_at).toLocaleString("en-US")}</time></div><p>{log.note || "No notes"}</p></div></div>)}</div> : <div className="empty-state"><ClipboardList /><p>No care activities yet.</p></div>}</article>
-      <article className="panel care-list-panel"><div className="care-list-heading"><div><p className="eyebrow">PLAN</p><h2>Upcoming tasks</h2></div><span className="care-list-count">{openReminders ?? (reminders.isLoading ? "…" : "—")}</span></div>{reminders.isLoading ? <div className="page-loading">Loading reminders...</div> : reminders.isError ? <div className="error-box">{reminders.error instanceof Error ? reminders.error.message : "Unable to load reminders."}</div> : reminders.data?.length ? <div className="care-reminder-list">{reminders.data.map(reminder => <div className={`care-reminder-item ${reminder.completed ? "completed" : ""}`} key={reminder.id}><span className="care-reminder-icon"><Bell size={17} /></span><div className="care-reminder-copy"><b>{reminder.kind}</b><small>{new Date(reminder.due_at).toLocaleString("en-US")}</small>{reminder.note && <p>{reminder.note}</p>}</div><div className="care-reminder-action">{reminder.completed ? <span className="care-status complete">Completed</span> : <button className="care-complete-button" disabled={completeReminder.isPending} onClick={() => completeReminder.mutate(reminder.id)}>Mark complete</button>}</div></div>)}</div> : <div className="empty-state"><Bell /><p>No reminders yet.</p></div>}</article>
+      <article className="panel care-list-panel"><div className="care-list-heading"><div><p className="eyebrow">{t("CARE LOG")}</p><h2>{t("Recent activity")}</h2></div><span className="care-list-count">{logs.data?.length ?? (logs.isLoading ? "…" : "—")}</span></div>{logs.isLoading ? <div className="page-loading">{t("Loading care logs...")}</div> : logs.isError ? <div className="error-box">{logs.error instanceof Error ? errorText(logs.error.message) : t("Unable to load care logs.")}</div> : logs.data?.length ? <div className="care-timeline">{logs.data.map(log => <div className="care-timeline-item" key={log.id}><span className="care-timeline-icon"><Sprout size={18} /></span><div className="care-timeline-copy"><div><b>{t(log.kind)}</b><time>{new Date(log.occurred_at).toLocaleString(locale())}</time></div><p>{log.note || t("No notes")}</p></div></div>)}</div> : <div className="empty-state"><ClipboardList /><p>{t("No care activities yet.")}</p></div>}</article>
+      <article className="panel care-list-panel"><div className="care-list-heading"><div><p className="eyebrow">{t("PLAN")}</p><h2>{t("Upcoming tasks")}</h2></div><span className="care-list-count">{openReminders ?? (reminders.isLoading ? "…" : "—")}</span></div>{reminders.isLoading ? <div className="page-loading">{t("Loading reminders...")}</div> : reminders.isError ? <div className="error-box">{reminders.error instanceof Error ? errorText(reminders.error.message) : t("Unable to load reminders.")}</div> : reminders.data?.length ? <div className="care-reminder-list">{reminders.data.map(reminder => <div className={`care-reminder-item ${reminder.completed ? "completed" : ""}`} key={reminder.id}><span className="care-reminder-icon"><Bell size={17} /></span><div className="care-reminder-copy"><b>{t(reminder.kind)}</b><small>{new Date(reminder.due_at).toLocaleString(locale())}</small>{reminder.note && <p>{reminder.note}</p>}</div><div className="care-reminder-action">{reminder.completed ? <span className="care-status complete">{t("Completed")}</span> : <button className="care-complete-button" disabled={completeReminder.isPending} onClick={() => completeReminder.mutate(reminder.id)}>{t("Mark complete")}</button>}</div></div>)}</div> : <div className="empty-state"><Bell /><p>{t("No reminders yet.")}</p></div>}</article>
     </section>
   </>;
 }
@@ -710,7 +713,7 @@ function NotificationsPage() {
     mutationFn: (id: string) => apiRequest(`/api/v1/notifications/${id}/read`, { method: "POST" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
-  return <><PageHeading eyebrow="NOTIFICATIONS" title="Your notifications" /><section className="panel">{notifications.data?.length ? notifications.data.map(item => <button className={`notification-row ${item.is_read ? "read" : ""}`} key={item.id} onClick={() => read.mutate(item.id)}><Bell /><div><b>{item.title}</b><p>{item.message}</p><small>{new Date(item.created_at).toLocaleString("en-US")}</small></div></button>) : <div className="empty-state"><Bell /><h3>No new notifications</h3></div>}</section></>;
+  return <><PageHeading eyebrow={t("NOTIFICATIONS")} title={t("Your notifications")} /><section className="panel">{notifications.data?.length ? notifications.data.map(item => <button className={`notification-row ${item.is_read ? "read" : ""}`} key={item.id} onClick={() => read.mutate(item.id)}><Bell /><div><b>{t(item.title)}</b><p>{t(item.message)}</p><small>{new Date(item.created_at).toLocaleString(locale())}</small></div></button>) : <div className="empty-state"><Bell /><h3>{t("No new notifications")}</h3></div>}</section></>;
 }
 
 function AdminPage() {
@@ -724,16 +727,16 @@ function AdminPage() {
   const lockUser = useMutation({ mutationFn: (userId: string) => apiRequest(`/api/v1/admin/users/${userId}/lock`, { method: "POST" }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-users"] }) });
   const visibleUsers = users.data?.filter(user => `${user.name} ${user.email}`.toLowerCase().includes(userSearch.toLowerCase()));
   return <>
-    <PageHeading eyebrow="ADMINISTRATION" title="System administration" />
+    <PageHeading eyebrow={t("ADMINISTRATION")} title={t("System administration")} />
     <section className="stat-grid">
-      <article><span><Users /></span><b>{users.data?.length ?? "-"}</b><p>Users</p></article>
-      <article><span><Camera /></span><b>{scans.data?.length ?? "-"}</b><p>Predictions</p></article>
-      <article><span><ShieldCheck /></span><b>{models.data?.length ?? "-"}</b><p>Model versions</p></article>
-      <article><span><Settings /></span><b>{audit.data?.length ?? "-"}</b><p>Audit events</p></article>
+      <article><span><Users /></span><b>{users.data?.length ?? "-"}</b><p>{t("Users")}</p></article>
+      <article><span><Camera /></span><b>{scans.data?.length ?? "-"}</b><p>{t("Predictions")}</p></article>
+      <article><span><ShieldCheck /></span><b>{models.data?.length ?? "-"}</b><p>{t("Model versions")}</p></article>
+      <article><span><Settings /></span><b>{audit.data?.length ?? "-"}</b><p>{t("Audit events")}</p></article>
     </section>
     <section className="dashboard-grid">
-      <article className="panel"><div className="panel-heading"><p className="eyebrow">MODEL EVALUATION</p><h2>Performance metrics</h2></div>{evaluation.isError ? <div className="notice">No model evaluation report is available.</div> : evaluation.data ? <div className="metric-grid">{Object.entries(evaluation.data.evaluation).filter(([key]) => key !== "classes").map(([key, value]) => typeof value === "number" && <div key={key}><small>{key}</small><b>{key.includes("accuracy") || key.includes("f1") || key.includes("precision") || key.includes("recall") ? `${(value * 100).toFixed(1)}%` : value}</b></div>)}</div> : <div className="page-loading">Loading metrics...</div>}</article>
-      <article className="panel"><div className="panel-heading"><p className="eyebrow">USERS</p><h2>Account management</h2></div><section className="toolbar"><label><Search size={16} /><input value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Search name or email" /></label></section><div className="admin-table">{visibleUsers?.map(user => <div key={user.id}><b>{user.name}</b><span>{user.email}</span><em>{user.role} · {user.is_active ? "Active" : "Locked"}</em>{user.role !== "ADMIN" && <button className="button-secondary" disabled={lockUser.isPending} onClick={() => lockUser.mutate(user.id)}>{user.is_active ? "Lock account" : "Unlock account"}</button>}</div>)}</div></article>
+      <article className="panel"><div className="panel-heading"><p className="eyebrow">{t("MODEL EVALUATION")}</p><h2>{t("Performance metrics")}</h2></div>{evaluation.isError ? <div className="notice">{t("No model evaluation report is available.")}</div> : evaluation.data ? <div className="metric-grid">{Object.entries(evaluation.data.evaluation).filter(([key]) => key !== "classes").map(([key, value]) => typeof value === "number" && <div key={key}><small>{metric(key)}</small><b>{key.includes("accuracy") || key.includes("f1") || key.includes("precision") || key.includes("recall") ? `${(value * 100).toFixed(1)}%` : value}</b></div>)}</div> : <div className="page-loading">{t("Loading metrics...")}</div>}</article>
+      <article className="panel"><div className="panel-heading"><p className="eyebrow">{t("USERS")}</p><h2>{t("Account management")}</h2></div><section className="toolbar"><label><Search size={16} /><input value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder={t("Search name or email")} /></label></section><div className="admin-table">{visibleUsers?.map(user => <div key={user.id}><b>{user.name}</b><span>{user.email}</span><em>{t(user.role)} · {user.is_active ? t("Active") : t("Locked")}</em>{user.role !== "ADMIN" && <button className="button-secondary" disabled={lockUser.isPending} onClick={() => lockUser.mutate(user.id)}>{user.is_active ? t("Lock account") : t("Unlock account")}</button>}</div>)}</div></article>
     </section>
   </>;
 }
@@ -766,16 +769,16 @@ function ProfilePage() {
     },
   });
   return <>
-    <PageHeading eyebrow="ACCOUNT" title="Profile" />
+    <PageHeading eyebrow={t("ACCOUNT")} title={t("Profile")} />
     <section className="profile-layout">
       <header className="profile-banner">
         <span className="profile-avatar">{name.trim().charAt(0).toUpperCase() || <UserRound size={23} />}</span>
         <div className="profile-banner-copy">
-          <p className="eyebrow">YOUR ACCOUNT</p>
-          <h2>{name || "Your profile"}</h2>
+          <p className="eyebrow">{t("YOUR ACCOUNT")}</p>
+          <h2>{name || t("Your profile")}</h2>
           <span>{me.data?.email}</span>
         </div>
-        <span className="profile-role"><ShieldCheck size={15} />{me.data?.role === "ADMIN" ? "Administrator" : "Plant grower"}</span>
+        <span className="profile-role"><ShieldCheck size={15} />{me.data?.role === "ADMIN" ? t("Administrator") : t("Plant grower")}</span>
       </header>
       <section className="panel profile-page">
         <form className="plant-form" onSubmit={e => {
@@ -790,25 +793,25 @@ function ProfilePage() {
         }}>
           <div className="profile-section-heading">
             <span className="profile-section-icon"><UserRound size={18} /></span>
-            <div><h2>Personal information</h2><p>Manage the details associated with your account.</p></div>
+            <div><h2>{t("Personal information")}</h2><p>{t("Manage the details associated with your account.")}</p></div>
           </div>
           <div className="profile-fields">
-            <label>Full name<input value={name} onChange={e => setName(e.target.value)} required /></label>
-            <label>Email address<input value={me.data?.email ?? ""} disabled /></label>
+            <label>{t("Full name")}<input value={name} onChange={e => setName(e.target.value)} required /></label>
+            <label>{t("Email address")}<input value={me.data?.email ?? ""} disabled /></label>
           </div>
           <div className="profile-section-heading profile-password-heading">
             <span className="profile-section-icon profile-key-icon"><KeyRound size={18} /></span>
-            <div><h2>Password</h2><p>Leave both fields empty to keep your current password.</p></div>
+            <div><h2>{t("Password")}</h2><p>{t("Leave both fields empty to keep your current password.")}</p></div>
           </div>
           <div className="profile-fields">
-            <label>Current password<input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} autoComplete="current-password" /></label>
-            <label>New password<input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} minLength={8} autoComplete="new-password" /></label>
+            <label>{t("Current password")}<input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} autoComplete="current-password" /></label>
+            <label>{t("New password")}<input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} minLength={8} autoComplete="new-password" /></label>
           </div>
-          {error && <div className="error-box">{error}</div>}
-          {message && <div className="success-box">{message}</div>}
+          {error && <div className="error-box">{errorText(error)}</div>}
+          {message && <div className="success-box">{t(message)}</div>}
           <div className="profile-form-actions">
-            <span>Your changes are saved securely to your account.</span>
-            <button className="button-primary" disabled={mutation.isPending}>{mutation.isPending ? "Saving..." : "Save changes"}</button>
+            <span>{t("Your changes are saved securely to your account.")}</span>
+            <button className="button-primary" disabled={mutation.isPending}>{mutation.isPending ? t("Saving...") : t("Save changes")}</button>
           </div>
         </form>
       </section>
@@ -823,7 +826,21 @@ function DiseaseLibraryRoute() {
   return <PublicLayout><main className="public-content"><DiseasesPage /></main></PublicLayout>;
 }
 
+const LANG_KEY = "verdia.language";
+try { setLanguage(localStorage.getItem(LANG_KEY) === "en" ? "en" : "vi"); } catch {}
+function LanguageSwitch() {
+  const current = useLanguage();
+  return <div className="language-toggle" role="group" aria-label={isVi() ? "Ngôn ngữ" : "Language"}>
+    {(["vi","en"] as const).map(lang => <button type="button" key={lang} lang={lang}
+      aria-label={lang === "vi" ? "Tiếng Việt" : "English"} aria-pressed={current === lang}
+      onClick={() => {setLanguage(lang); try {localStorage.setItem(LANG_KEY, lang)} catch {}}}>
+      {lang.toUpperCase()}</button>)}
+  </div>;
+}
+
 export function App() {
+  const language = useLanguage();
+  useEffect(() => {document.documentElement.lang = language}, [language]);
   return <Routes>
     <Route path="/" element={<Landing />} />
     <Route path="/login" element={<AuthPage />} />

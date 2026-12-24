@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.catalog import CATALOG, BY_CODE
+from app.catalog import CATALOG, CATALOG_VI, BY_CODE, plant_vi
 import csv
 import json
 import re
@@ -47,6 +47,7 @@ def supported_plants() -> list[dict[str, str]]:
             "plant_id": pid,
             "name": plant["name_en"],
             "name_en": plant["name_en"],
+            "name_vi": plant_vi(plant["name_en"]),
         })
     return result
 
@@ -67,10 +68,10 @@ def annotate_disease_record(row: dict[str, Any]) -> dict[str, Any]:
             if field not in {"id", "code"} and (not row.get(field) or not row[field].isascii()):
                 row[field] = value
         row["plant"] = entry["plant"]
-        return {**row, "name_vi": row["name"], "canonical_class_id": key,
+        return {**row, "name_vi": CATALOG_VI[key]["name"], "vi": CATALOG_VI[key], "canonical_class_id": key,
                 "plant_id": match["plant_id"], "disease_id": match["disease_id"],
                 "registry_version": data["registry_version"]}
-    row["name_vi"] = row["name"]
+    row["name_vi"] = row.get("name_vi") or row["name"]
     plant_aliases = {"pepper, bell": "bell_pepper", "bell pepper": "bell_pepper", "corn (maize)": "corn"}
     plant_name = str(row.get("plant", "")).strip().lower()
     plant_id = plant_aliases.get(plant_name, re.sub(r"[^a-z0-9]+", "_", plant_name).strip("_"))

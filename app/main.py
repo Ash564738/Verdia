@@ -36,7 +36,7 @@ from app.services.storage import (
     save_private_image,
     storage_configuration_errors,
 )
-from app.catalog import history_guidance, CATALOG, BY_CODE
+from app.catalog import disease_vi, search_text, plant_vi as translated_plant, history_guidance, CATALOG, BY_CODE
 from app.taxonomy import annotate_disease_record, supported_plants, taxonomy
 from app.storage import DATABASE_URL, connection, decode_json, init_db, row_dict
 
@@ -338,10 +338,10 @@ def diagnosis_history_payload(row: dict[str, Any]) -> dict[str, Any]:
         "registry_version": row.get("registry_version") or taxonomy()["registry_version"],
         "confidence": row["confidence"],
         "model": {"name": "plant-health-classifier", "version": row["model_version"]},
-        "plant": {"name": crop_name, "name_vi": plant_vi, "plant_id": row.get("plant_taxonomy_id") or (class_item or {}).get("plant_id")},
+        "plant": {"name": crop_name, "name_vi": translated_plant(crop_name), "plant_id": row.get("plant_taxonomy_id") or (class_item or {}).get("plant_id")},
         "tracked_plant_id": row.get("plant_id"),
         "disease": {
-            "code": row["disease_code"], "name": disease_name, "name_vi": disease_name,
+            "code": row["disease_code"], "name": disease_name, "name_vi": disease_vi(key, disease_name, row["status"]),
             "canonical_class_id": row.get("canonical_class_id"),
             "plant_id": row.get("plant_taxonomy_id") or (class_item or {}).get("plant_id"),
             "disease_id": row.get("disease_id") or (class_item or {}).get("disease_id"),
@@ -852,8 +852,9 @@ def diseases(search: str | None = None, plant: str | None = None, _: dict[str, A
         rows = [r for r in rows if r["code"] != "orange_hlb"]
     rows = [annotate_disease_record(row) for row in rows]
     if search:
-        rows = [r for r in rows if search.strip().lower() in
-                " ".join((r["name"], r["code"], r["plant"], r["pathogen"] or "")).lower()]
+        rows = [r for r in rows if search_text(search) in search_text(
+            " ".join((r["name"], r["code"], r["plant"], r["pathogen"] or "",
+                      r["name_vi"], translated_plant(r["plant"]))))]
     if plant:
         aliases = {
             "pepper": {"pepper", "pepper, bell", "bell pepper"},
@@ -865,6 +866,7 @@ def diseases(search: str | None = None, plant: str | None = None, _: dict[str, A
             r for r in rows
             if r["plant"].lower() in wanted
             or plant.lower() in r["plant"].lower()
+            or search_text(plant) == search_text(translated_plant(r["plant"]))
         ]
     return rows
 

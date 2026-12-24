@@ -352,7 +352,8 @@ def test_catalog_english_and_images(client):
     for row in rows:
         legacy = {**row, "conditions": "Ẩm ướt", "treatment": "Theo dõi", "name_vi": "Bệnh"}
         display = annotate_disease_record(legacy)
-        for field in ("name", "name_vi", "plant", "pathogen", "symptoms", "conditions", "treatment", "prevention"):
+        assert display["name_vi"] == display["vi"]["name"] != display["name"]
+        for field in ("name", "plant", "pathogen", "symptoms", "conditions", "treatment", "prevention"):
             assert display[field] and display[field].isascii()
         assert client.get(f"/api/v1/diseases/{row['canonical_class_id']}/sample").status_code == 200
 
@@ -387,3 +388,29 @@ def test_legacy_photo_and_thumbnail(client, monkeypatch):
 def test_no_specific_treatment_for_uncertain_history():
     from app.catalog import history_guidance, RETAKE
     assert history_guidance({"status":"uncertain","canonical_class_id":"apple__apple_scab"}) == {"recommendation": RETAKE}
+
+
+def test_bilingual_catalog_and_search(client):
+    from app.catalog import CATALOG_VI
+    plants = client.get("/api/v1/catalog/plants").json()
+    assert len({p["name_vi"] for p in plants}) == 14
+    assert all(p["id"] == p["name_en"] != p["name_vi"] for p in plants)
+    rows = client.get("/api/v1/diseases").json()
+    for row in rows:
+        vi = CATALOG_VI[row["canonical_class_id"]]
+        assert row["vi"] == vi and row["name_vi"] == vi["name"]
+        for field in ("plant","symptoms","conditions","treatment","prevention"):
+            assert vi[field] and vi[field] != row[field]
+    assert len(client.get("/api/v1/diseases", params={"search":"moc suong"}).json()) == 2
+    result = client.get("/api/v1/diseases", params={"search":"mốc sương", "plant":"ca chua"}).json()
+    assert [row["canonical_class_id"] for row in result] == ["tomato__late_blight"]
+
+
+def test_translation_files_match_registry():
+    from scripts.sync_languages import ROOT, build
+    import json
+    content = build()
+    for client in ("mobile", "frontend"):
+        folder = ROOT / client / "src"
+        assert json.loads((folder / "languages.json").read_text(encoding="utf-8")) == content
+        assert (folder / "language.ts").read_bytes() == (ROOT / "i18n/language.ts").read_bytes()

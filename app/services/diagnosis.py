@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.catalog import CATALOG, FALLBACK, UNSUPPORTED
+from app.catalog import CATALOG, FALLBACK, UNSUPPORTED, plant_vi, disease_vi
 import base64
 import hashlib
 import io
@@ -290,15 +290,15 @@ class DiagnosisService:
                     "confidence": 0.0, "model": {"name": self.model_status, "version": getattr(self, "_model_version", "1.0.0")},
                     "plant": {"name": expected_species, "name_vi": expected_species, "plant_id": None},
                     "disease": {"code": "unsupported_crop", "name": "Unsupported crop", "name_vi": "Loài cây chưa được hỗ trợ", "canonical_class_id": None, "plant_id": None, "disease_id": None},
-                    "symptoms": "Không có lớp mô hình phù hợp với loài cây này.",
-                    "cause": "Loài cây chưa nằm trong phạm vi lớp đã huấn luyện.",
-                    "prevention": "Chụp lại ảnh với một loài cây trong danh mục hỗ trợ.",
-                    "recommendation": "Mô hình không hỗ trợ loài cây đã chọn; không đưa ra kết luận bệnh.",
+                    "symptoms": "The model has no matching class for the selected plant species.",
+                    "cause": "This species is outside the model's supported training classes.",
+                    "prevention": "Check the supported species list before running another diagnosis.",
+                    "recommendation": "Choose a plant species supported by the model.",
                     "expected_species": expected_species, "model_top_species": None, "species_mismatch": False,
-                    "health_assessment": {"status": "needs_review", "risk": "unassessed", "confidence": 0.0, "scope": "Chỉ đánh giá lớp cây có trong model registry."},
+                    "health_assessment": {"status": "needs_review", "risk": "unassessed", "confidence": 0.0, "scope": "Only supported plants can be assessed."},
                     "status": "unsupported_crop", "prediction": None, "severity": "unassessed",
-                    "explainability": {"available": False, "message": "Không có lớp model cho loài cây này."},
-                    "message": "Loài cây này chưa nằm trong phạm vi hỗ trợ của model.",
+                    "explainability": {"available": False, "message": "This crop is outside the supported classes."},
+                    "message": "This crop is outside the supported classes.",
                 }
 
             try:
@@ -423,14 +423,14 @@ class DiagnosisService:
             "confidence": confidence,
             "model": {"name": self.model_status, "version": getattr(self, "_model_version", "1.0.0")},
             "recommendation": ("Retake a sharp, well-lit leaf photo. The model disagrees with the selected crop, so no disease conclusion is provided." if crop_mismatch else "Retake a sharp, well-lit leaf photo. Confidence is too low for a disease conclusion.") if uncertain else matched["treatment"],
-            "plant": {"name": display_plant, "name_vi": display_plant, "plant_id": self._class_registry.get(label, {}).get("plant_id")},
+            "plant": {"name": display_plant, "name_vi": plant_vi(display_plant), "plant_id": self._class_registry.get(label, {}).get("plant_id")},
             "disease": {
                 "canonical_class_id": self._class_registry.get(label, {}).get("canonical_class_id") if not uncertain and status != "unsupported_crop" else None,
                 "plant_id": self._class_registry.get(label, {}).get("plant_id") if status != "unsupported_crop" else None,
                 "disease_id": self._class_registry.get(label, {}).get("disease_id") if not uncertain and status != "unsupported_crop" else None,
                 "code": "uncertain" if uncertain else disease_code,
                 "name": "Uncertain" if uncertain else disease_name,
-                "name_vi": "Uncertain" if uncertain else disease_name,
+                "name_vi": disease_vi(class_id, disease_name, status),
             },
             "symptoms": "Cannot confirm disease symptoms from this image." if uncertain else matched["symptoms"],
             "cause": "Unknown; retake a clearer image or consult a plant specialist." if uncertain else matched["conditions"],
@@ -453,7 +453,7 @@ class DiagnosisService:
             response.update(message="This crop is outside the supported classes.",
                             recommendation=UNSUPPORTED, symptoms=None, cause=None, prevention=None,
                             disease={"code": "unsupported_crop", "name": "Unsupported crop",
-                                     "name_vi": "Unsupported crop", "canonical_class_id": None})
+                                     "name_vi": "Loài chưa được hỗ trợ", "canonical_class_id": None})
         elif status == "uncertain":
             response["message"] = (
                 f"You selected {expected_species}, but the image looks closer to {global_plant}. "

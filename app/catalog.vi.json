@@ -1,0 +1,344 @@
+{
+  "apple__apple_scab": {
+    "plant": "Táo",
+    "name": "Bệnh ghẻ táo",
+    "pathogen": "Venturia inaequalis",
+    "symptoms": "Trên lá xuất hiện các đốm nâu ô liu.",
+    "conditions": "Lá ướt kéo dài và thông thoáng kém.",
+    "treatment": "Thu gom lá rụng, tỉa cành và tránh tưới lên lá.",
+    "prevention": "Giữ tán lá thông thoáng và vệ sinh lá rụng."
+  },
+  "apple__black_rot": {
+    "plant": "Táo",
+    "name": "Bệnh thối đen táo",
+    "pathogen": "Botryosphaeria obtusa",
+    "symptoms": "Vết nâu sẫm, lan từ lá sang quả.",
+    "conditions": "Độ ẩm cao và vết thương trên lá.",
+    "treatment": "Loại bỏ lá và cành bị bệnh, vệ sinh dụng cụ.",
+    "prevention": "Tỉa cành hư hại và dọn tàn dư thực vật."
+  },
+  "apple__cedar_apple_rust": {
+    "plant": "Táo",
+    "name": "Bệnh gỉ sắt táo",
+    "pathogen": "Gymnosporangium juniperi-virginianae",
+    "symptoms": "Đốm cam/vàng trên lá.",
+    "conditions": "Lá ướt kéo dài gần cây ký chủ trung gian.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và hạn chế lá ướt lâu.",
+    "prevention": "Tưới gốc và giữ khoảng cách thích hợp giữa các cây."
+  },
+  "apple__healthy": {
+    "plant": "Táo",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "blueberry__healthy": {
+    "plant": "Việt quất",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "cherry__powdery_mildew": {
+    "plant": "Anh đào",
+    "name": "Bệnh phấn trắng",
+    "pathogen": "Erysiphaceae",
+    "symptoms": "Bột trắng trên mặt lá.",
+    "conditions": "Ẩm, thông thoáng kém.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và tạo độ thoáng cho tán cây.",
+    "prevention": "Tránh tưới lên lá và vệ sinh lá rụng."
+  },
+  "cherry__healthy": {
+    "plant": "Anh đào",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "corn__cercospora_leaf_spot_gray_leaf_spot": {
+    "plant": "Ngô",
+    "name": "Bệnh đốm lá xám",
+    "pathogen": "Cercospora zeae-maydis",
+    "symptoms": "Vết chữ nhật xám nâu dọc gân lá.",
+    "conditions": "Nhiệt độ và độ ẩm cao kéo dài.",
+    "treatment": "Thu gom lá bệnh và theo dõi diễn biến.",
+    "prevention": "Luân canh và chọn giống phù hợp."
+  },
+  "corn__common_rust": {
+    "plant": "Ngô",
+    "name": "Bệnh gỉ sắt thông thường",
+    "pathogen": "Puccinia sorghi",
+    "symptoms": "Bào tử nâu cam trên lá.",
+    "conditions": "Lá ẩm và thời tiết thuận lợi cho nấm phát triển.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và theo dõi mức độ lây lan.",
+    "prevention": "Tưới gốc, luân canh."
+  },
+  "corn__northern_leaf_blight": {
+    "plant": "Ngô",
+    "name": "Bệnh cháy lá lớn",
+    "pathogen": "Exserohilum turcicum",
+    "symptoms": "Vết bệnh dài hình thoi, màu xám nâu trên lá.",
+    "conditions": "Nhiệt độ ấm và lá ướt lâu.",
+    "treatment": "Dọn tàn dư cây trồng và kiểm tra lá thường xuyên.",
+    "prevention": "Luân canh và thông thoáng."
+  },
+  "corn__healthy": {
+    "plant": "Ngô",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "grape__black_rot": {
+    "plant": "Nho",
+    "name": "Bệnh thối đen",
+    "pathogen": "Guignardia bidwellii",
+    "symptoms": "Vết nâu, sau đen và khô.",
+    "conditions": "Ẩm cao và lá ướt lâu.",
+    "treatment": "Loại bỏ lá và quả bị bệnh, vệ sinh tàn dư.",
+    "prevention": "Tăng thông thoáng và tưới gốc."
+  },
+  "grape__esca_black_measles": {
+    "plant": "Nho",
+    "name": "Bệnh Esca trên nho",
+    "pathogen": "Nhóm nấm gây mục gỗ",
+    "symptoms": "Vệt đỏ/nâu và sọc đen.",
+    "conditions": "Cây lâu năm có vết cắt hoặc mô gỗ bị tổn thương.",
+    "treatment": "Cắt bỏ phần cây bị bệnh nặng và vệ sinh dụng cụ.",
+    "prevention": "Tránh tạo vết thương. Kiểm tra cành."
+  },
+  "grape__leaf_blight_isariopsis_leaf_spot": {
+    "plant": "Nho",
+    "name": "Bệnh cháy lá",
+    "pathogen": "Pseudocercospora vitis",
+    "symptoms": "Vết nâu lan trên lá.",
+    "conditions": "Ẩm độ cao.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và giữ tán lá thoáng.",
+    "prevention": "Không tưới lên lá."
+  },
+  "grape__healthy": {
+    "plant": "Nho",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "orange__huanglongbing_citrus_greening": {
+    "plant": "Cam",
+    "name": "Bệnh vàng lá gân xanh",
+    "pathogen": "Candidatus Liberibacter",
+    "symptoms": "Lá vàng loang lổ, gân lá xanh. Quả nhỏ, méo hoặc chín không đều.",
+    "conditions": "Lây truyền chủ yếu qua rầy chổng cánh. Cây giống nhiễm bệnh làm bệnh lan xa.",
+    "treatment": "Cách ly và báo cơ quan bảo vệ thực vật địa phương để được hướng dẫn xử lý cây bệnh.",
+    "prevention": "Dùng cây giống sạch bệnh và quản lý rầy chổng cánh theo khuyến cáo địa phương."
+  },
+  "peach__bacterial_spot": {
+    "plant": "Đào",
+    "name": "Bệnh đốm lá vi khuẩn",
+    "pathogen": "Xanthomonas arboricola pv. pruni",
+    "symptoms": "Lá có đốm nâu hoặc vết khuyết ở mép.",
+    "conditions": "Mưa và gió làm lá bị tổn thương.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và tránh tưới lên lá.",
+    "prevention": "Giữ vùng trồng thoáng."
+  },
+  "peach__healthy": {
+    "plant": "Đào",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "bell_pepper__bacterial_spot": {
+    "plant": "Ớt chuông",
+    "name": "Bệnh đốm lá vi khuẩn",
+    "pathogen": "Xanthomonas spp.",
+    "symptoms": "Vết nâu, lá vàng và rụng.",
+    "conditions": "Ấm ẩm, lá ướt.",
+    "treatment": "Cách ly cây bị bệnh và tham khảo biện pháp địa phương.",
+    "prevention": "Tránh tưới lên lá và vệ sinh dụng cụ."
+  },
+  "bell_pepper__healthy": {
+    "plant": "Ớt chuông",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "potato__early_blight": {
+    "plant": "Khoai tây",
+    "name": "Bệnh đốm vòng",
+    "pathogen": "Alternaria solani",
+    "symptoms": "Đốm nâu có vòng đồng tâm.",
+    "conditions": "Lá già và lá ướt kéo dài.",
+    "treatment": "Loại bỏ lá già bị bệnh nặng và giữ lá khô.",
+    "prevention": "Luân canh, tưới gốc."
+  },
+  "potato__late_blight": {
+    "plant": "Khoai tây",
+    "name": "Bệnh mốc sương",
+    "pathogen": "Phytophthora infestans",
+    "symptoms": "Vết nâu lan nhanh.",
+    "conditions": "Mát ẩm và lá ướt lâu.",
+    "treatment": "Cách ly cây bị bệnh nặng, tham khảo chuyên gia.",
+    "prevention": "Giảm ẩm lá và vệ sinh tàn dư."
+  },
+  "potato__healthy": {
+    "plant": "Khoai tây",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "raspberry__healthy": {
+    "plant": "Mâm xôi",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "soybean__healthy": {
+    "plant": "Đậu tương",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "squash__powdery_mildew": {
+    "plant": "Bí",
+    "name": "Bệnh phấn trắng",
+    "pathogen": "Podosphaera xanthii",
+    "symptoms": "Lá có các mảng trắng như phủ bột.",
+    "conditions": "Thông thoáng kém, lá ẩm.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và tăng thông thoáng.",
+    "prevention": "Không tưới lên lá."
+  },
+  "strawberry__leaf_scorch": {
+    "plant": "Dâu tây",
+    "name": "Bệnh cháy mép lá",
+    "pathogen": "Diplocarpon earlianum",
+    "symptoms": "Vết tím/nâu lan theo mép lá.",
+    "conditions": "Nhiệt và lá ướt kéo dài.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và giữ lá khô.",
+    "prevention": "Tưới gốc, vệ sinh lá rụng."
+  },
+  "strawberry__healthy": {
+    "plant": "Dâu tây",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  },
+  "tomato__bacterial_spot": {
+    "plant": "Cà chua",
+    "name": "Bệnh đốm lá vi khuẩn",
+    "pathogen": "Xanthomonas spp.",
+    "symptoms": "Đốm nâu nhỏ, lá vàng/rụng.",
+    "conditions": "Ấm ẩm, lá ướt.",
+    "treatment": "Cách ly cây bị bệnh, không tưới lên lá.",
+    "prevention": "Vệ sinh dụng cụ và luân canh."
+  },
+  "tomato__early_blight": {
+    "plant": "Cà chua",
+    "name": "Bệnh đốm vòng",
+    "pathogen": "Alternaria solani",
+    "symptoms": "Đốm nâu có vòng đồng tâm.",
+    "conditions": "Lá già ẩm kéo dài.",
+    "treatment": "Loại bỏ lá bị bệnh nặng, giữ lá khô.",
+    "prevention": "Tưới gốc, vệ sinh lá rụng."
+  },
+  "tomato__late_blight": {
+    "plant": "Cà chua",
+    "name": "Bệnh mốc sương",
+    "pathogen": "Phytophthora infestans",
+    "symptoms": "Vết nâu lan nhanh, có thể xuất hiện lớp mốc.",
+    "conditions": "Mát ẩm và lá ướt lâu.",
+    "treatment": "Cách ly cây bị bệnh nặng, tham khảo chuyên gia.",
+    "prevention": "Hạn chế để lá ướt lâu và luân canh cây trồng."
+  },
+  "tomato__leaf_mold": {
+    "plant": "Cà chua",
+    "name": "Bệnh mốc lá",
+    "pathogen": "Passalora fulva",
+    "symptoms": "Mốc vàng/nâu dưới mặt lá.",
+    "conditions": "Nhà kính ẩm cao.",
+    "treatment": "Tăng độ thông thoáng và loại bỏ lá bị bệnh nặng.",
+    "prevention": "Giảm độ ẩm và tưới gốc."
+  },
+  "tomato__septoria_leaf_spot": {
+    "plant": "Cà chua",
+    "name": "Bệnh đốm lá Septoria",
+    "pathogen": "Septoria lycopersici",
+    "symptoms": "Nhiều đốm tròn nhỏ có chấm đen.",
+    "conditions": "Lá ướt kéo dài.",
+    "treatment": "Loại bỏ lá bị bệnh nặng, giữ lá khô.",
+    "prevention": "Vệ sinh lá rụng và tưới gốc."
+  },
+  "tomato__spider_mites_two_spotted_spider_mite": {
+    "plant": "Cà chua",
+    "name": "Nhện đỏ hai chấm",
+    "pathogen": "Tetranychus urticae",
+    "symptoms": "Đốm vàng, mạng nhện dưới lá.",
+    "conditions": "Khô nóng và thiếu thông thoáng.",
+    "treatment": "Loại bỏ lá bị hại nặng và kiểm tra mặt dưới lá.",
+    "prevention": "Theo dõi mật độ nhện và tránh để cây thiếu nước."
+  },
+  "tomato__target_spot": {
+    "plant": "Cà chua",
+    "name": "Bệnh đốm vòng bia",
+    "pathogen": "Corynespora cassiicola",
+    "symptoms": "Đốm nâu có vòng đồng tâm.",
+    "conditions": "Lá ướt, ấm ẩm.",
+    "treatment": "Loại bỏ lá bị bệnh nặng và giữ lá khô.",
+    "prevention": "Tưới gốc và tăng thông thoáng."
+  },
+  "tomato__tomato_yellow_leaf_curl_virus": {
+    "plant": "Cà chua",
+    "name": "Bệnh xoăn vàng lá cà chua",
+    "pathogen": "Begomovirus",
+    "symptoms": "Lá vàng, cuộn, chồi còi.",
+    "conditions": "Bọ phấn trắng mang vi rút truyền bệnh giữa các cây.",
+    "treatment": "Cách ly cây và kiểm soát bọ phấn trắng.",
+    "prevention": "Dùng lưới chắn và kiểm soát côn trùng."
+  },
+  "tomato__tomato_mosaic_virus": {
+    "plant": "Cà chua",
+    "name": "Bệnh khảm lá cà chua",
+    "pathogen": "Tobamovirus",
+    "symptoms": "Mảng xanh-vàng, lá méo.",
+    "conditions": "Vi rút lây qua dụng cụ hoặc cây giống nhiễm bệnh.",
+    "treatment": "Cách ly cây nghi nhiễm.",
+    "prevention": "Vệ sinh dụng cụ và dùng cây giống khỏe."
+  },
+  "tomato__healthy": {
+    "plant": "Cà chua",
+    "name": "Khỏe mạnh",
+    "pathogen": "Không áp dụng",
+    "symptoms": "Không thấy tổn thương rõ rệt trên lá.",
+    "conditions": "Điều kiện sinh trưởng bình thường.",
+    "treatment": "Tiếp tục theo dõi, chưa cần xử lý bệnh.",
+    "prevention": "Tưới đều, bổ sung dinh dưỡng cân đối và dọn lá rụng."
+  }
+}

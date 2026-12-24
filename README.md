@@ -1,3 +1,44 @@
+# Verdia song ngữ
+
+Giao diện mặc định là tiếng Việt. Chọn VI hoặc EN ở màn hình đăng nhập hay đầu trang. Trình duyệt và ứng dụng lưu lựa chọn riêng. Tên tự đặt, ghi chú và danh pháp khoa học được giữ nguyên. Tìm kiếm hỗ trợ từ không dấu như `moc suong`. API hỏi đáp tiếng Anh độc lập với phần dịch giao diện.
+
+## Cập nhật trên Windows
+
+Sao lưu thư mục cũ. Chép phần bên trong thư mục Verdia của bản mới vào E:\Verdia. Giữ lại .env, mobile\.env, frontend\.env nếu có, .venv và bộ models cũ cùng các tệp ánh xạ đi kèm mô hình. Tệp ZIP chỉ chứa mã nguồn, cấu hình mẫu và ánh xạ mặc định. Chức năng chẩn đoán cần models\plant_health.pt tương ứng với bộ nhãn. Không cần huấn luyện lại hoặc xóa dữ liệu để chuyển ngôn ngữ.
+
+Dùng Node 22 từ 22.12 trở lên trong nhánh 22 hoặc Node 24. Nếu đã cài đủ thư viện Python, mở ba cửa sổ PowerShell riêng. Chỉ mở máy chủ trong mạng tin cậy.
+
+**Máy chủ**
+
+```powershell
+Set-Location E:\Verdia
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+**Web**
+
+```powershell
+Set-Location E:\Verdia\frontend
+npm ci
+npm run dev
+```
+
+**Mobile**
+
+Đặt EXPO_PUBLIC_API_URL trong mobile\.env thành địa chỉ máy chạy backend, ví dụ http://192.168.1.10:8000. Điện thoại và máy tính cần kết nối được với nhau.
+
+```powershell
+Set-Location E:\Verdia\mobile
+npm ci
+npx expo start --clear
+```
+
+## Cập nhật bản dịch
+
+Sửa i18n/vi.json và i18n/extra.json cho giao diện, app/catalog.vi.json cho 38 nhãn của 14 loại cây. Giữ mã lớp cố định để đọc được lịch sử. Khi thay bản dịch hoặc i18n/language.ts, chạy `python scripts/sync_languages.py` từ thư mục gốc rồi khởi động lại các ứng dụng. Bản đóng gói đã đồng bộ.
+
+---
+
 # Smart Plant Care AI
 
 Nền tảng demo end-to-end cho chẩn đoán và theo dõi sức khỏe cây trồng:
@@ -24,7 +65,7 @@ Yêu cầu:
 
 - Windows 10/11, Python 3.12/3.13 và Node.js 22+.
 - Nếu chạy Docker: Docker Desktop phải đang **Running**.
-- Model thật đã có sẵn tại `models\plant_health.pt`.
+- Đặt tệp trọng số đã huấn luyện tại `models\plant_health.pt`.
 
 Mở PowerShell ở bất kỳ thư mục nào. Các lệnh dưới đây tự chuyển về thư mục gốc
 `E:\Verdia` trước khi tạo môi trường/cài package:

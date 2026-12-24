@@ -1,3 +1,4 @@
+import {useLanguage, setLanguage, isVi, t, errorText, predictionName, locale, matches, entryVi, diseaseText, guidance} from "./src/language";
 import * as ImagePicker from "expo-image-picker";
 import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
@@ -83,7 +84,23 @@ const tabs: TabItem[] = [
 const primaryTabKeys = new Set<Tab>(["plants", "history", "home", "care"]);
 const primaryTabs = tabs.filter((item) => primaryTabKeys.has(item.key));
 
+const LANG_KEY = "verdia.language";
+function LanguageSwitch() {
+  const current = useLanguage();
+  return <View style={styles.languageSwitch}>
+    {(["vi","en"] as const).map(lang => <Pressable key={lang} accessibilityRole="button"
+      accessibilityLabel={lang === "vi" ? "Tiếng Việt" : "English"}
+      accessibilityState={{selected:current===lang}}
+      style={[styles.languageButton, current===lang && {backgroundColor:palette.green}]}
+      onPress={() => {setLanguage(lang); void SecureStore.setItemAsync(LANG_KEY, lang).catch(() =>
+        Alert.alert(isVi() ? "Không lưu được ngôn ngữ." : "Could not save the language."));}}>
+      <Text style={{fontSize:12,fontWeight:"700",color:current===lang ? "#fff" : palette.green}}>{lang.toUpperCase()}</Text>
+    </Pressable>)}
+  </View>;
+}
+
 export default function App() {
+  useLanguage();
   const [token, setToken] = useState("");
   const [user, setUser] = useState<ApiUser | null>(null);
   const [tab, setTab] = useState<Tab>("home");
@@ -107,7 +124,7 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const visibleTabs =
     user?.role === "ADMIN"
-      ? [...tabs, { key: "admin" as const, label: "Admin", icon: "shield-checkmark-outline", activeIcon: "shield-checkmark" } satisfies TabItem]
+      ? [...tabs, { key: "admin" as const, label: t("Admin"), icon: "shield-checkmark-outline", activeIcon: "shield-checkmark" } satisfies TabItem]
       : tabs;
   const unreadNotificationCount = notifications.filter((item) => !item.is_read).length;
 
@@ -115,6 +132,8 @@ export default function App() {
     let active = true;
     async function restoreSession() {
       try {
+        const language = await SecureStore.getItemAsync(LANG_KEY).catch(() => null);
+        if (active && language === "en") setLanguage("en");
         const savedToken = await SecureStore.getItemAsync(TOKEN_KEY);
         if (!active) return;
         if (!savedToken) {
@@ -253,7 +272,7 @@ export default function App() {
   }
 
   if (booting) {
-    return <LoadingScreen label="Checking your session..." />;
+    return <LoadingScreen label={t("Checking your session...")} />;
   }
   if (!token || !user) {
     return (
@@ -269,14 +288,15 @@ export default function App() {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" />
       <View style={styles.appHeader}>
-        <View>
-          <Text style={styles.brand}>SMART PLANT CARE</Text>
-          <Text style={styles.headerTitle}>{tabTitle(tab)}</Text>
+        <View style={{flex:1,marginRight:6}}>
+          <Text style={styles.brand}>VERDIA</Text>
+          <Text style={styles.headerTitle}>{t(tabTitle(tab))}</Text>
         </View>
+        <LanguageSwitch />
         <View style={styles.notificationHeaderWrap}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Notifications"
+            accessibilityLabel={t("Notifications")}
             accessibilityState={{ expanded: notificationsOpen, selected: notificationsOpen }}
             onPress={() => {
               setNotificationsOpen((open) => !open);
@@ -304,14 +324,14 @@ export default function App() {
         <Pressable
           accessibilityRole="button"
           onPress={() => void loadWorkspace(token)}
-          style={styles.refreshButton}
+          accessibilityLabel={t("Refresh")} style={styles.refreshButton}
         >
-          <Text style={styles.refreshText}>Refresh</Text>
+          <Ionicons name="refresh-outline" size={21} color={palette.green} />
         </Pressable>
       </View>
       {error ? (
         <Pressable style={styles.bannerError} onPress={() => setError("")}>
-          <Text style={styles.bannerErrorText}>{error}</Text>
+          <Text style={styles.bannerErrorText}>{errorText(error)}</Text>
         </Pressable>
       ) : null}
       <ScrollView key={tab}
@@ -401,24 +421,24 @@ export default function App() {
         <View style={styles.notificationsOverlay}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close notifications"
+            accessibilityLabel={t("Close notifications")}
             style={StyleSheet.absoluteFill}
             onPress={() => setNotificationsOpen(false)}
           />
           <View style={styles.notificationPopover}>
             <View style={styles.notificationPopoverHeading}>
-              <Text style={styles.notificationPopoverTitle}>Notifications</Text>
+              <Text style={styles.notificationPopoverTitle}>{t("Notifications")}</Text>
               <Text style={styles.notificationPopoverCount}>
                 {unreadNotificationCount
-                  ? `${unreadNotificationCount} new`
-                  : "You're all caught up"}
+                  ? `${unreadNotificationCount} ${isVi() ? "mới" : "new"}`
+                  : t("You're all caught up")}
               </Text>
             </View>
             {notificationError ? (
-              <Text style={styles.notificationFeedbackError}>{notificationError}</Text>
+              <Text style={styles.notificationFeedbackError}>{errorText(notificationError)}</Text>
             ) : null}
             {notificationsLoading ? (
-              <Text style={styles.notificationFeedback}>Loading notifications...</Text>
+              <Text style={styles.notificationFeedback}>{t("Loading notifications...")}</Text>
             ) : notifications.length ? (
               <ScrollView
                 style={styles.notificationList}
@@ -428,7 +448,7 @@ export default function App() {
                   <Pressable
                     key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`${item.title || "Plant care reminder"}${item.is_read ? "" : ", unread"}`}
+                    accessibilityLabel={`${t(item.title || t("Plant care reminder"))}${item.is_read ? "" : t(", unread")}`}
                     onPress={() => {
                       if (!item.is_read) void markNotificationRead(item.id);
                     }}
@@ -442,14 +462,14 @@ export default function App() {
                     </View>
                     <View style={styles.notificationPreviewCopy}>
                       <Text numberOfLines={1} style={styles.notificationPreviewTitle}>
-                        {item.title || "Plant care reminder"}
+                        {t(item.title || t("Plant care reminder"))}
                       </Text>
                       <Text numberOfLines={1} style={styles.notificationPreviewMessage}>
-                        {item.message || item.body || ""}
+                        {t(item.message || item.body || "")}
                       </Text>
                       <Text style={styles.notificationPreviewDate}>
                         {item.created_at
-                          ? new Date(item.created_at).toLocaleString("en-US")
+                          ? new Date(item.created_at).toLocaleString(locale())
                           : ""}
                       </Text>
                     </View>
@@ -460,8 +480,8 @@ export default function App() {
             ) : (
               <Text style={styles.notificationFeedback}>
                 {notificationError
-                  ? "Unable to load notifications."
-                  : "You don't have any notifications yet."}
+                  ? t("Unable to load notifications.")
+                  : t("You don't have any notifications yet.")}
               </Text>
             )}
             <Pressable
@@ -472,7 +492,7 @@ export default function App() {
               }}
               style={styles.notificationAllButton}
             >
-              <Text style={styles.notificationAllButtonText}>View all notifications</Text>
+              <Text style={styles.notificationAllButtonText}>{t("View all notifications")}</Text>
             </Pressable>
           </View>
         </View>
@@ -481,12 +501,12 @@ export default function App() {
         <View style={styles.menuOverlay}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close menu"
+            accessibilityLabel={t("Close menu")}
             style={StyleSheet.absoluteFill}
             onPress={() => setMenuOpen(false)}
           />
           <View style={styles.moreMenu}>
-            <Text style={styles.moreMenuTitle}>More</Text>
+            <Text style={styles.moreMenuTitle}>{t("More")}</Text>
             <ScrollView
               style={styles.moreMenuList}
               showsVerticalScrollIndicator={false}
@@ -495,7 +515,7 @@ export default function App() {
                 <Pressable
                   key={item.key}
                   accessibilityRole="button"
-                  accessibilityLabel={item.label}
+                  accessibilityLabel={t(item.label)}
                   accessibilityState={{ selected: tab === item.key }}
                   onPress={() => {
                     if (item.key === "history") { setRecent(null); setHistoryPlantId(""); }
@@ -521,7 +541,7 @@ export default function App() {
                       tab === item.key && styles.moreMenuItemTextSelected,
                     ]}
                   >
-                    {item.label}
+                    {t(item.label)}
                   </Text>
                 </Pressable>
               ))}
@@ -534,8 +554,8 @@ export default function App() {
           <Pressable
             key={item.key}
             accessibilityRole="button"
-            accessibilityLabel={item.label}
-            accessibilityHint={`Open ${item.label}`}
+            accessibilityLabel={t(item.label)}
+            accessibilityHint={`${isVi() ? "Mở" : "Open"} ${t(item.label)}`}
             accessibilityState={{ selected: tab === item.key }}
             onPress={() => {
               if (item.key === "history") { setRecent(null); setHistoryPlantId(""); }
@@ -560,8 +580,8 @@ export default function App() {
         ))}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="More options"
-          accessibilityHint="Open additional pages"
+          accessibilityLabel={t("More options")}
+          accessibilityHint={t("Open additional pages")}
           accessibilityState={{
             expanded: menuOpen,
             selected: menuOpen || !primaryTabKeys.has(tab),
@@ -662,31 +682,32 @@ function AuthScreen({
           contentContainerStyle={styles.authContent}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={{alignSelf:"flex-end"}}><LanguageSwitch /></View>
           <Text style={styles.authMark}>🌱</Text>
           <Text style={styles.brand}>VERDIA</Text>
           <Text style={styles.authTitle}>
-            {register ? "Create your account" : "Smart plant care"}
+            {register ? t("Create your account") : t("Smart plant care")}
           </Text>
           <Text style={styles.bodyText}>
-            Log in to track your plants and analyze leaf photos with AI.
+            {t("Log in to track your plants and analyze leaf photos with AI.")}
           </Text>
           {register ? (
             <Field
-              label="Full name"
+              label={t("Full name")}
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
             />
           ) : null}
           <Field
-            label="Email"
+            label={t("Email")}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
             autoCapitalize="none"
           />
           <Field
-            label="Password"
+            label={t("Password")}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
@@ -694,13 +715,13 @@ function AuthScreen({
             onTogglePassword={() => setPasswordVisible((visible) => !visible)}
           />
           {register ? (
-            <Text style={styles.hint}>Use at least 8 characters.</Text>
+            <Text style={styles.hint}>{t("Use at least 8 characters.")}</Text>
           ) : null}
           {localError || error ? (
-            <Text style={styles.errorText}>{localError || error}</Text>
+            <Text style={styles.errorText}>{errorText(localError || error)}</Text>
           ) : null}
           <PrimaryButton
-            label={busy ? "Please wait..." : register ? "Create account" : "Log in"}
+            label={busy ? t("Please wait...") : register ? t("Create account") : t("Log in")}
             disabled={busy || !email || !password || (register && !name)}
             onPress={() => void submit()}
           />
@@ -713,7 +734,7 @@ function AuthScreen({
             style={styles.authSwitch}
           >
             <Text style={styles.linkText}>
-              {register ? "Already have an account? Log in" : "New here? Create an account"}
+              {register ? t("Already have an account? Log in") : t("New here? Create an account")}
             </Text>
           </Pressable>
         </ScrollView>
@@ -739,25 +760,25 @@ function HomeScreen({
 }) {
   return (
     <View>
-      <Text style={styles.eyebrow}>WELCOME</Text>
+      <Text style={styles.eyebrow}>{t("WELCOME")}</Text>
       <Text style={styles.screenTitle}>{user.name}</Text>
       <Text style={styles.bodyText}>
-        Monitor plant health and keep a record of every check.
+        {t("Monitor plant health and keep a record of every check.")}
       </Text>
-      <PrimaryButton label="Take a photo to diagnose" onPress={onDiagnose} />
+      <PrimaryButton label={t("Take a photo to diagnose")} onPress={onDiagnose} />
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       <View style={styles.statGrid}>
-        <StatCard label="Plants tracked" value={dashboard?.total_plants} />
-        <StatCard label="Diagnoses" value={dashboard?.total_predictions} />
-        <StatCard label="Healthy" value={dashboard?.healthy_plants} />
-        <StatCard label="Possible disease" value={dashboard?.diseased_plants} />
+        <StatCard label={t("Plants tracked")} value={dashboard?.total_plants} />
+        <StatCard label={t("Diagnoses")} value={dashboard?.total_predictions} />
+        <StatCard label={t("Healthy")} value={dashboard?.healthy_plants} />
+        <StatCard label={t("Possible disease")} value={dashboard?.diseased_plants} />
       </View>
-      <SectionTitle title="Recent diagnoses" />
+      <SectionTitle title={t("Recent diagnoses")} />
       {history.slice(0, 3).map((item) => (
         <Pressable accessibilityRole="button" key={item.id} onPress={() => onOpen(item)}><DiagnosisCard item={item} /></Pressable>
       ))}
       {!history.length && !loading ? (
-        <EmptyState text="No diagnoses yet. Take your first leaf photo to get started." />
+        <EmptyState text={t("No diagnoses yet. Take your first leaf photo to get started.")} />
       ) : null}
     </View>
   );
@@ -847,28 +868,28 @@ function DiagnosisScreen({
 
   return (
     <View>
-      <Text style={styles.eyebrow}>LEAF CHECK</Text>
-      <Text style={styles.screenTitle}>Leaf analysis</Text>
+      <Text style={styles.eyebrow}>{t("LEAF CHECK")}</Text>
+      <Text style={styles.screenTitle}>{t("Leaf analysis")}</Text>
       <Text style={styles.bodyText}>
-        Take a clear photo of the affected area. JPG, PNG, or WEBP files up to 10 MB are supported.
+        {t("Take a clear photo of the affected area. JPG, PNG, or WEBP files up to 10 MB are supported.")}
       </Text>
       <View style={styles.row}>
-        <SecondaryButton label="Open camera" onPress={() => void choosePhoto(true)} />
-        <SecondaryButton label="Choose photo" onPress={() => void choosePhoto(false)} />
+        <SecondaryButton label={t("Open camera")} onPress={() => void choosePhoto(true)} />
+        <SecondaryButton label={t("Choose photo")} onPress={() => void choosePhoto(false)} />
       </View>
       {photo ? (
         <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="cover" />
       ) : (
-        <EmptyState text="No leaf photo selected." />
+        <EmptyState text={t("No leaf photo selected.")} />
       )}
-      <SectionTitle title="Expected plant species (optional)" />
+      <SectionTitle title={t("Expected plant species (optional)")} />
       <SelectDropdown
         value={selectedSpecies}
-        placeholder="Detect automatically"
-        accessibilityLabel="Expected plant species"
+        placeholder={t("Detect automatically")}
+        accessibilityLabel={t("Expected plant species")}
         options={[
-          { label: "Detect automatically", value: "" },
-          ...species.map((item) => ({ label: item.name_en || item.name, value: item.id })),
+          { label: t("Detect automatically"), value: "" },
+          ...species.map((item) => ({ label: t(item.name_en || item.name), value: item.id })),
         ]}
         onChange={value => {
           setSelectedSpecies(value);
@@ -877,15 +898,15 @@ function DiagnosisScreen({
       />
       {plants.length ? (
         <>
-          <SectionTitle title="Link to a tracked plant (optional)" />
+          <SectionTitle title={t("Link to a tracked plant (optional)")} />
           <SelectDropdown
             value={selectedPlant}
-            placeholder="Don't link a plant"
-            accessibilityLabel="Tracked plant"
+            placeholder={t("Don't link a plant")}
+            accessibilityLabel={t("Tracked plant")}
             options={[
-              { label: "Don't link a plant", value: "" },
+              { label: t("Don't link a plant"), value: "" },
               ...plants.map((plant) => ({
-                label: `${plant.name} · ${plant.species}`,
+                label: `${plant.name} · ${t(plant.species)}`,
                 value: plant.id,
               })),
             ]}
@@ -898,21 +919,20 @@ function DiagnosisScreen({
         </>
       ) : null}
       <Field
-        label="Notes (optional)"
+        label={t("Notes (optional)")}
         value={note}
         onChangeText={setNote}
         multiline
       />
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {error ? <Text style={styles.errorText}>{errorText(error)}</Text> : null}
       <PrimaryButton
-        label={busy ? "Analyzing..." : "Analyze leaf"}
+        label={busy ? t("Analyzing...") : t("Analyze leaf")}
         onPress={() => void submit()}
         disabled={!photo || busy}
       />
       {result ? <DiagnosisResult result={result} /> : null}
       <Text style={styles.disclaimer}>
-        AI results are for guidance only. Blurry photos or unsupported plants may
-        not produce a diagnosis.
+        {t("AI results are for guidance only. Blurry photos or unsupported plants may not produce a diagnosis.")}
       </Text>
     </View>
   );
@@ -922,18 +942,18 @@ function DiagnosisResult({ result }: { result: ApiDiagnosis }) {
   const confidence = result.prediction?.confidence ?? result.confidence;
   return (
     <View style={styles.resultCard}>
-      <Text style={styles.eyebrow}>RESULT</Text>
+      <Text style={styles.eyebrow}>{t("RESULT")}</Text>
       <Text style={styles.resultTitle}>
-        {result.disease?.name || diagnosisStatus(result.status)}
+        {diseaseText(result.disease) || diagnosisStatus(result.status)}
       </Text>
       <Text style={styles.bodyText}>
-        Status: {diagnosisStatus(result.status)} · Confidence{" "}
+        {t("Status:")} {diagnosisStatus(result.status)} {t("· Confidence")}{" "}
         {Math.round((confidence ?? 0) * 100)}%
       </Text>
-      {result.message ? <Text style={styles.bodyText}>{result.message}</Text> : null}
+      {result.message ? <Text style={styles.bodyText}>{t(result.message)}</Text> : null}
       {result.prediction?.top_predictions?.map((prediction, index) => (
         <Text key={`${prediction.class}-${index}`} style={styles.listText}>
-          {index + 1}. {prediction.class.replace("___", " · ").replaceAll("_", " ")} —{" "}
+          {index + 1}. {predictionName(prediction.class, prediction.canonical_class_id)} —{" "}
           {Math.round(prediction.confidence * 100)}%
         </Text>
       ))}
@@ -1001,34 +1021,33 @@ function HistoryScreen({
   const filteredHistory = history.filter(
     item => (!plantFilter || item.tracked_plant_id === plantFilter)
       && (!status || status === item.status)
-      && [item.plant?.name, item.disease?.name, item.note, plants.find(p => p.id === item.tracked_plant_id)?.name]
-        .join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+      && matches(search, [item.plant?.name, item.disease?.name, item.note, plants.find(p => p.id === item.tracked_plant_id)?.name], item.disease),
   );
   return (
     <View>
-      <Text style={styles.screenTitle}>Diagnosis history</Text>
-      <Field label="Search by plant, disease or note" value={search} onChangeText={setSearch} />
-      <SelectDropdown value={status} accessibilityLabel="Status" placeholder="All statuses"
-        options={[{label:"All statuses", value:""}, ...["diagnosed","healthy","uncertain","unsupported_crop"].map(value => ({value,label:diagnosisStatus(value)}))]}
+      <Text style={styles.screenTitle}>{t("Diagnosis history")}</Text>
+      <Field label={t("Search by plant, disease or note")} value={search} onChangeText={setSearch} />
+      <SelectDropdown value={status} accessibilityLabel={t("Status")} placeholder={t("All statuses")}
+        options={[{label:t("All statuses"), value:""}, ...["diagnosed","healthy","uncertain","unsupported_crop"].map(value => ({value,label:diagnosisStatus(value)}))]}
         onChange={setStatus} />
-      {plants.length || plantFilter ? <SelectDropdown value={plantFilter} accessibilityLabel="Tracked plant" placeholder="All plants"
-        options={[{label:"All plants",value:""}, ...plants.map(p => ({label:p.name,value:p.id}))]}
+      {plants.length || plantFilter ? <SelectDropdown value={plantFilter} accessibilityLabel={t("Tracked plant")} placeholder={t("All plants")}
+        options={[{label:t("All plants"),value:""}, ...plants.map(p => ({label:p.name,value:p.id}))]}
         onChange={setPlantFilter} /> : null}
-      <Text style={styles.hint}>{filteredHistory.length} results</Text>
+      <Text style={styles.hint}>{filteredHistory.length} {t("results")}</Text>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       {filteredHistory.slice(0, limit).map((item) => (
         <Pressable
           key={item.id}
           accessibilityRole="button"
-          accessibilityLabel={`View saved diagnosis for ${item.plant?.name || "plant"}`}
+          accessibilityLabel={`${isVi() ? "Xem chẩn đoán của" : "View saved diagnosis for"} ${t(item.plant?.name || "Plant")}`}
           onPress={() => setSelected(item)}
         >
           <DiagnosisCard item={item} token={token} />
         </Pressable>
       ))}
-      {filteredHistory.length > limit && <SecondaryButton label="Show more" onPress={() => setLimit(limit + 10)} />}
+      {filteredHistory.length > limit && <SecondaryButton label={t("Show more")} onPress={() => setLimit(limit + 10)} />}
       {!filteredHistory.length && !loading ? (
-        <EmptyState text={plantFilter || search || status ? "No matching diagnoses." : "Your diagnoses will appear here."} />
+        <EmptyState text={plantFilter || search || status ? t("No matching diagnoses.") : t("Your diagnoses will appear here.")} />
       ) : null}
       <Modal
         visible={Boolean(selected)}
@@ -1040,14 +1059,14 @@ function HistoryScreen({
           <View style={styles.diagnosisModal}>
             <View style={styles.diagnosisModalHeader}>
               <View style={styles.diagnosisModalHeadingCopy}>
-                <Text style={styles.eyebrow}>SAVED DIAGNOSIS</Text>
+                <Text style={styles.eyebrow}>{t("SAVED DIAGNOSIS")}</Text>
                 <Text style={styles.diagnosisModalTitle}>
-                  {detail?.disease?.name || (detail ? diagnosisStatus(detail.status) : "Diagnosis details")}
+                  {diseaseText(detail?.disease) || (detail ? diagnosisStatus(detail.status) : t("Diagnosis details"))}
                 </Text>
               </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Close diagnosis details"
+                accessibilityLabel={t("Close diagnosis details")}
                 onPress={() => setSelected(null)}
                 style={styles.diagnosisModalClose}
               >
@@ -1056,31 +1075,31 @@ function HistoryScreen({
             </View>
             <ScrollView contentContainerStyle={styles.diagnosisModalContent}>
               {detailLoading ? <ActivityIndicator color={palette.green} /> : null}
-              {detailError ? <Text style={styles.errorText}>{detailError}</Text> : null}
+              {detailError ? <Text style={styles.errorText}>{errorText(detailError)}</Text> : null}
               {detail && selected?.id === detail.id ? (
                 <>
                   <SavedPhoto key={detail.id} id={detail.id} token={token} />
                   <Text style={styles.bodyText}>
-                    {detail.plant?.name || "No linked plant"}
+                    {t(detail.plant?.name) || t("No linked plant")}
                     {" · "}
                     {diagnosisStatus(detail.status)}
                   </Text>
                   <Text style={styles.hint}>
-                    {detail.created_at ? new Date(detail.created_at).toLocaleString("en-US") : ""}
+                    {detail.created_at ? new Date(detail.created_at).toLocaleString(locale()) : ""}
                   </Text>
                   <View style={styles.diagnosisConfidence}>
-                    <Text style={styles.diagnosisConfidenceLabel}>Confidence</Text>
+                    <Text style={styles.diagnosisConfidenceLabel}>{t("Confidence")}</Text>
                     <Text style={styles.diagnosisConfidenceValue}>
                       {Math.round((detail.prediction?.confidence ?? detail.confidence ?? 0) * 100)}%
                     </Text>
                   </View>
                   {detail.prediction?.top_predictions?.length ? (
                     <>
-                      <Text style={styles.sectionTitle}>Top predictions</Text>
+                      <Text style={styles.sectionTitle}>{t("Top predictions")}</Text>
                       {detail.prediction.top_predictions.map((prediction, index) => (
                         <View key={`${prediction.class}-${index}`} style={styles.diagnosisPredictionRow}>
                           <Text style={styles.diagnosisPredictionName}>
-                            {prediction.class.replace("___", " · ").replaceAll("_", " ")}
+                            {predictionName(prediction.class, prediction.canonical_class_id)}
                           </Text>
                           <Text style={styles.diagnosisPredictionConfidence}>
                             {Math.round(prediction.confidence * 100)}%
@@ -1230,10 +1249,10 @@ function PlantsScreen({
   }
 
   async function deletePlant(plant: ApiPlant) {
-    Alert.alert("Delete plant?", `Are you sure you want to delete "${plant.name}"?`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Delete plant?"), isVi() ? `Bạn có chắc muốn xóa cây “${plant.name}”?` : `Are you sure you want to delete "${plant.name}"?`, [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("Delete"),
         style: "destructive",
         onPress: () => {
           void apiRequest(
@@ -1252,8 +1271,8 @@ function PlantsScreen({
     <View>
       <View style={styles.plantsHeader}>
         <View>
-          <Text style={styles.eyebrow}>PLANT MANAGEMENT</Text>
-          <Text style={styles.screenTitle}>My plants</Text>
+          <Text style={styles.eyebrow}>{t("PLANT MANAGEMENT")}</Text>
+          <Text style={styles.screenTitle}>{t("My plants")}</Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -1261,7 +1280,7 @@ function PlantsScreen({
           style={styles.addPlantButton}
         >
           <Ionicons name="add" size={19} color="#ffffff" />
-          <Text style={styles.addPlantButtonText}>Add plant</Text>
+          <Text style={styles.addPlantButtonText}>{t("Add plant")}</Text>
         </Pressable>
       </View>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
@@ -1278,27 +1297,27 @@ function PlantsScreen({
             <View style={styles.plantCardDetails}>
               <Text style={styles.cardTitle}>{plant.name}</Text>
               <Text style={styles.plantCardSpecies}>
-                {species.find((item) => item.id === plant.species)?.name_en || plant.species}
+                {t(species.find((item) => item.id === plant.species)?.name_en || plant.species)}
               </Text>
             </View>
           </View>
           <View style={styles.plantCardMeta}>
-            <Text style={styles.plantCardMetaLabel}>Location</Text>
-            <Text style={styles.plantCardMetaValue}>{plant.location || "Not set"}</Text>
+            <Text style={styles.plantCardMetaLabel}>{t("Location")}</Text>
+            <Text style={styles.plantCardMetaValue}>{plant.location || t("Not set")}</Text>
           </View>
           <View style={styles.plantCardMeta}>
-            <Text style={styles.plantCardMetaLabel}>Notes</Text>
-            <Text style={styles.plantCardMetaValue}>{plant.notes || "No notes yet."}</Text>
+            <Text style={styles.plantCardMetaLabel}>{t("Notes")}</Text>
+            <Text style={styles.plantCardMetaValue}>{plant.notes || t("No notes yet.")}</Text>
           </View>
           <View style={styles.plantHealthSummary}>
             <View style={styles.plantHealthHeading}>
-              <Text style={styles.plantCardMetaLabel}>LATEST LINKED DIAGNOSIS</Text>
+              <Text style={styles.plantCardMetaLabel}>{t("LATEST LINKED DIAGNOSIS")}</Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => onDiagnose(plant.id)}
                 style={styles.diagnosePlantButton}
               >
-                <Text style={styles.diagnosePlantButtonText}>Diagnose this plant</Text>
+                <Text style={styles.diagnosePlantButtonText}>{t("Diagnose this plant")}</Text>
               </Pressable>
             </View>
             {(() => {
@@ -1309,34 +1328,34 @@ function PlantsScreen({
               return latest ? (
                 <View style={styles.plantDiagnosisInfo}>
                   <Text style={styles.plantDiagnosisName}>
-                    {latest.disease?.name || diagnosisStatus(latest.status)}
+                    {diseaseText(latest.disease) || diagnosisStatus(latest.status)}
                   </Text>
                   <Text style={styles.plantDiagnosisMeta}>
-                    {latest.created_at ? new Date(latest.created_at).toLocaleDateString("en-US") : "Date unavailable"}
+                    {latest.created_at ? new Date(latest.created_at).toLocaleDateString(locale()) : t("Date unavailable")}
                     {" · "}
-                    {Math.round((latest.prediction?.confidence ?? latest.confidence ?? 0) * 100)}% confidence
+                    {Math.round((latest.prediction?.confidence ?? latest.confidence ?? 0) * 100)}{t("% confidence")}
                   </Text>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => onViewHistory(plant.id)}
                     style={styles.plantHistoryLink}
                   >
-                    <Text style={styles.plantHistoryLinkText}>View history ({linked.length})</Text>
+                    <Text style={styles.plantHistoryLinkText}>{t("View history (")}{linked.length})</Text>
                   </Pressable>
                 </View>
               ) : (
-                <Text style={styles.plantDiagnosisMeta}>No diagnosis is linked to this plant yet.</Text>
+                <Text style={styles.plantDiagnosisMeta}>{t("No diagnosis is linked to this plant yet.")}</Text>
               );
             })()}
           </View>
           <View style={styles.plantActions}>
-            <SecondaryButton label="Edit" onPress={() => openEdit(plant)} />
-            <SecondaryButton label="Delete" onPress={() => deletePlant(plant)} />
+            <SecondaryButton label={t("Edit")} onPress={() => openEdit(plant)} />
+            <SecondaryButton label={t("Delete")} onPress={() => deletePlant(plant)} />
           </View>
         </View>
       ))}
       {!plants.length && !loading ? (
-        <EmptyState text="Add a plant to link diagnoses and track its history." />
+        <EmptyState text={t("Add a plant to link diagnoses and track its history.")} />
       ) : null}
       <Modal
         visible={adding}
@@ -1352,14 +1371,14 @@ function PlantsScreen({
             <View style={styles.plantModal}>
               <View style={styles.plantModalHeader}>
                 <View>
-                  <Text style={styles.eyebrow}>{editing ? "EDIT PLANT" : "NEW PLANT"}</Text>
+                  <Text style={styles.eyebrow}>{editing ? t("EDIT PLANT") : t("NEW PLANT")}</Text>
                   <Text style={styles.plantModalTitle}>
-                    {editing ? "Update plant details" : "Create a plant profile"}
+                    {editing ? t("Update plant details") : t("Create a plant profile")}
                   </Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Close plant form"
+                  accessibilityLabel={t("Close plant form")}
                   onPress={() => setAdding(false)}
                   style={styles.diagnosisModalClose}
                 >
@@ -1370,14 +1389,14 @@ function PlantsScreen({
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.plantModalContent}
               >
-                <Field label="Plant name" value={name} onChangeText={setName} />
-                <SelectDropdown label="Plant type" accessibilityLabel="Plant type"
-                  value={selectedSpecies} placeholder="Choose a plant type"
-                  options={species.map(item => ({ label: item.name_en || item.name, value: item.id }))}
+                <Field label={t("Plant name")} value={name} onChangeText={setName} />
+                <SelectDropdown label={t("Plant type")} accessibilityLabel={t("Plant type")}
+                  value={selectedSpecies} placeholder={t("Choose a plant type")}
+                  options={species.map(item => ({ label: t(item.name_en || item.name), value: item.id }))}
                   onChange={setSelectedSpecies} />
-                <Field label="Growing location" value={location} onChangeText={setLocation} />
-                <Field label="Notes" value={notes} onChangeText={setNotes} multiline />
-                <Text style={styles.fieldLabel}>Photo of your plant</Text>
+                <Field label={t("Growing location")} value={location} onChangeText={setLocation} />
+                <Field label={t("Notes")} value={notes} onChangeText={setNotes} multiline />
+                <Text style={styles.fieldLabel}>{t("Photo of your plant")}</Text>
                 {photo ? (
                   <Image source={{ uri: photo.uri }} style={styles.plantPhotoPreview} resizeMode="cover" />
                 ) : editing?.image_path ? (
@@ -1385,15 +1404,15 @@ function PlantsScreen({
                 ) : (
                   <View style={[styles.plantPhotoPreview, styles.plantPhotoPlaceholder]}>
                     <Ionicons name="leaf-outline" size={30} color={palette.green} />
-                    <Text style={styles.plantPhotoPlaceholderText}>No photo added</Text>
+                    <Text style={styles.plantPhotoPlaceholderText}>{t("No photo added")}</Text>
                   </View>
                 )}
-                <SecondaryButton label={photo || editing?.image_path ? "Change photo" : "Choose photo"} onPress={() => void choosePlantPhoto()} />
-                {error ? <Text style={styles.errorText}>{error}</Text> : null}
+                <SecondaryButton label={photo || editing?.image_path ? t("Change photo") : t("Choose photo")} onPress={() => void choosePlantPhoto()} />
+                {error ? <Text style={styles.errorText}>{errorText(error)}</Text> : null}
                 <View style={styles.plantModalActions}>
-                  <SecondaryButton label="Cancel" onPress={() => setAdding(false)} />
+                  <SecondaryButton label={t("Cancel")} onPress={() => setAdding(false)} />
                   <PrimaryButton
-                    label={busy ? "Saving..." : "Save plant"}
+                    label={busy ? t("Saving...") : t("Save plant")}
                     disabled={busy || !name.trim() || !selectedSpecies}
                     onPress={() => void savePlant()}
                   />
@@ -1424,15 +1443,13 @@ function DiseasesScreen({
     ),
   ].sort();
   const filtered = diseases.filter((disease) => {
-    const matchesSearch = `${disease.name ?? ""} ${disease.pathogen ?? ""} ${disease.code ?? ""} ${disease.plant ?? ""}`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase());
+    const matchesSearch = matches(search, [disease.name,disease.pathogen,disease.code,disease.plant], disease);
     return matchesSearch && (!selectedPlant || disease.plant === selectedPlant);
   });
   return (
     <View>
-      <Text style={styles.eyebrow}>PLANT KNOWLEDGE</Text>
-      <Text style={styles.screenTitle}>Disease library</Text>
+      <Text style={styles.eyebrow}>{t("PLANT KNOWLEDGE")}</Text>
+      <Text style={styles.screenTitle}>{t("Disease library")}</Text>
       <View style={styles.librarySummary}>
         <View style={styles.librarySummaryCard}>
           <View style={styles.librarySummaryIcon}>
@@ -1440,7 +1457,7 @@ function DiseasesScreen({
           </View>
           <View>
             <Text style={styles.librarySummaryValue}>{diseases.length}</Text>
-            <Text style={styles.librarySummaryLabel}>Library entries</Text>
+            <Text style={styles.librarySummaryLabel}>{t("Library entries")}</Text>
           </View>
         </View>
         <View style={styles.librarySummaryCard}>
@@ -1449,20 +1466,20 @@ function DiseasesScreen({
           </View>
           <View>
             <Text style={styles.librarySummaryValue}>{plantTypes.length}</Text>
-            <Text style={styles.librarySummaryLabel}>Plant species</Text>
+            <Text style={styles.librarySummaryLabel}>{t("Plant species")}</Text>
           </View>
         </View>
       </View>
       <Field
-        label="Search diseases"
+        label={t("Search diseases")}
         value={search}
         onChangeText={setSearch}
       />
-      <SelectDropdown label="Plant type" accessibilityLabel="Plant type"
-        value={selectedPlant} placeholder="All plant types"
-        options={[{ label: "All plant types", value: "" }, ...plantTypes.map(plant => ({ label: plant, value: plant }))]}
+      <SelectDropdown label={t("Plant type")} accessibilityLabel={t("Plant type")}
+        value={selectedPlant} placeholder={t("All plant types")}
+        options={[{ label: t("All plant types"), value: "" }, ...plantTypes.map(plant => ({ label: t(plant), value: plant }))]}
         onChange={setSelectedPlant} />
-      <Text style={styles.hint}>{filtered.length} of {diseases.length} entries</Text>
+      <Text style={styles.hint}>{filtered.length} {t("of")} {diseases.length} {t("entries")}</Text>
       {loading ? <ActivityIndicator color={palette.green} /> : null}
       {filtered.map((disease) => (
         <DiseaseCard
@@ -1471,13 +1488,14 @@ function DiseasesScreen({
         />
       ))}
       {!filtered.length && !loading ? (
-        <EmptyState text="No matching diseases found." />
+        <EmptyState text={t("No matching diseases found.")} />
       ) : null}
     </View>
   );
 }
 
-function DiseaseCard({ disease }: { disease: ApiDisease }) {
+function DiseaseCard({ disease: source }: { disease: ApiDisease }) {
+  const disease = isVi() ? {...source,...entryVi(source)} : source;
   const [expanded, setExpanded] = useState(false);
   const [imageUnavailable, setImageUnavailable] = useState(false);
   const imagePath = disease.canonical_class_id
@@ -1486,7 +1504,7 @@ function DiseaseCard({ disease }: { disease: ApiDisease }) {
   const diseaseName =
     disease.name ||
     disease.code?.split("__").pop()?.replace(/_/g, " ") ||
-    "Unknown disease";
+    t("Unknown disease");
 
   return (
     <View style={[styles.card, styles.diseaseCard]}>
@@ -1500,13 +1518,13 @@ function DiseaseCard({ disease }: { disease: ApiDisease }) {
       ) : (
         <View style={[styles.diseaseSample, styles.diseaseSamplePlaceholder]}>
           <Ionicons name="leaf-outline" size={30} color={palette.green} />
-          <Text style={styles.diseaseSamplePlaceholderText}>Sample image unavailable</Text>
+          <Text style={styles.diseaseSamplePlaceholderText}>{t("Sample image unavailable")}</Text>
         </View>
       )}
-      <Text style={styles.diseasePlantLabel}>{disease.plant || "Plant"}</Text>
+      <Text style={styles.diseasePlantLabel}>{disease.plant || t("Plant")}</Text>
       <Text style={styles.diseaseTitle}>{diseaseName}</Text>
       <Text style={styles.diseaseSymptoms}>
-        {disease.symptoms || "No English symptom description is available yet."}
+        {disease.symptoms || t("No English symptom description is available yet.")}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -1514,7 +1532,7 @@ function DiseaseCard({ disease }: { disease: ApiDisease }) {
         onPress={() => setExpanded((value) => !value)}
         style={styles.diseaseGuidanceToggle}
       >
-        <Text style={styles.diseaseGuidanceToggleText}>Causes and care guidance</Text>
+        <Text style={styles.diseaseGuidanceToggleText}>{t("Causes and care guidance")}</Text>
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
           size={18}
@@ -1523,26 +1541,26 @@ function DiseaseCard({ disease }: { disease: ApiDisease }) {
       </Pressable>
       {expanded ? (
         <View style={styles.diseaseGuidance}>
-          <DiseaseGuidanceRow label="Pathogen" value={disease.pathogen} fallback="Not applicable" />
+          <DiseaseGuidanceRow label={t("Pathogen")} value={disease.pathogen} fallback={t("Not applicable")} />
           <DiseaseGuidanceRow
-            label="Symptoms"
+            label={t("Symptoms")}
             value={disease.symptoms}
-            fallback="No English symptom description is available yet."
+            fallback={t("No English symptom description is available yet.")}
           />
           <DiseaseGuidanceRow
-            label="Conditions"
+            label={t("Conditions")}
             value={disease.conditions}
-            fallback="Conditions depend on the plant and disease."
+            fallback={t("Conditions depend on the plant and disease.")}
           />
           <DiseaseGuidanceRow
-            label="Treatment"
+            label={t("Treatment")}
             value={disease.treatment}
-            fallback="Remove heavily affected leaves and follow local plant-health guidance."
+            fallback={t("Remove heavily affected leaves and follow local plant-health guidance.")}
           />
           <DiseaseGuidanceRow
-            label="Prevention"
+            label={t("Prevention")}
             value={disease.prevention}
-            fallback="Maintain airflow, water at the base, and monitor the plant regularly."
+            fallback={t("Maintain airflow, water at the base, and monitor the plant regularly.")}
           />
         </View>
       ) : null}
@@ -1631,13 +1649,13 @@ function ProfileScreen({
           <Text style={styles.profileAvatarText}>{name.trim().charAt(0).toUpperCase() || "U"}</Text>
         </View>
         <View style={styles.profileHeroCopy}>
-          <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+          <Text style={styles.eyebrow}>{t("YOUR ACCOUNT")}</Text>
           <Text style={styles.profileHeroName}>{user.name}</Text>
           <Text style={styles.profileHeroEmail}>{user.email}</Text>
         </View>
         <View style={styles.profileRoleBadge}>
           <Ionicons name="shield-checkmark-outline" size={14} color={palette.green} />
-          <Text style={styles.profileRoleText}>{user.role === "ADMIN" ? "Administrator" : "Plant grower"}</Text>
+          <Text style={styles.profileRoleText}>{user.role === "ADMIN" ? t("Administrator") : t("Plant grower")}</Text>
         </View>
       </View>
       <View style={[styles.card, styles.profilePanel]}>
@@ -1646,43 +1664,43 @@ function ProfileScreen({
             <Ionicons name="person-outline" size={18} color={palette.green} />
           </View>
           <View style={styles.profileSectionCopy}>
-            <Text style={styles.cardTitle}>Personal information</Text>
-            <Text style={styles.profileSectionSubtitle}>Manage the details associated with your account.</Text>
+            <Text style={styles.cardTitle}>{t("Personal information")}</Text>
+            <Text style={styles.profileSectionSubtitle}>{t("Manage the details associated with your account.")}</Text>
           </View>
         </View>
-        <Field label="Full name" value={name} onChangeText={setName} />
-        <Text style={styles.fieldLabel}>Email address</Text>
+        <Field label={t("Full name")} value={name} onChangeText={setName} />
+        <Text style={styles.fieldLabel}>{t("Email address")}</Text>
         <Text style={styles.profileEmailField}>{user.email}</Text>
         <View style={[styles.profileSectionHeading, styles.profilePasswordHeading]}>
           <View style={[styles.profileSectionIcon, styles.profileKeyIcon]}>
             <Ionicons name="key-outline" size={18} color="#7042a6" />
           </View>
           <View style={styles.profileSectionCopy}>
-            <Text style={styles.cardTitle}>Password</Text>
-            <Text style={styles.profileSectionSubtitle}>Leave both fields empty to keep your current password.</Text>
+            <Text style={styles.cardTitle}>{t("Password")}</Text>
+            <Text style={styles.profileSectionSubtitle}>{t("Leave both fields empty to keep your current password.")}</Text>
           </View>
         </View>
         <Field
-          label="Current password"
+          label={t("Current password")}
           value={currentPassword}
           onChangeText={setCurrentPassword}
           secureTextEntry
         />
         <Field
-          label="New password"
+          label={t("New password")}
           value={newPassword}
           onChangeText={setNewPassword}
           secureTextEntry
         />
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {message ? <Text style={styles.successText}>{message}</Text> : null}
+        {error ? <Text style={styles.errorText}>{errorText(error)}</Text> : null}
+        {message ? <Text style={styles.successText}>{t(message)}</Text> : null}
         <PrimaryButton
-          label={busy ? "Saving..." : "Save changes"}
+          label={busy ? t("Saving...") : t("Save changes")}
           disabled={busy || !name.trim()}
           onPress={() => void saveProfile()}
         />
       </View>
-      <SecondaryButton label="Log out" onPress={() => void onLogout()} />
+      <SecondaryButton label={t("Log out")} onPress={() => void onLogout()} />
     </View>
   );
 }
@@ -1703,7 +1721,7 @@ function CareScreen({
   const [kind, setKind] = useState("");
   const [note, setNote] = useState("");
   const [selectedPlant, setSelectedPlant] = useState("");
-  const [reminderKind, setReminderKind] = useState("Watering");
+  const [reminderKind, setReminderKind] = useState<string | null>(null);
   const [reminderNote, setReminderNote] = useState("");
   const [reminderPlant, setReminderPlant] = useState("");
   const [dueAt, setDueAt] = useState(
@@ -1741,7 +1759,7 @@ function CareScreen({
   }
 
   async function createReminder() {
-    if (!reminderKind.trim() || Number.isNaN(Date.parse(dueAt))) {
+    if (!(reminderKind ?? "Watering").trim() || Number.isNaN(Date.parse(dueAt))) {
       setError("Enter a reminder task and a valid ISO date and time.");
       return;
     }
@@ -1752,7 +1770,7 @@ function CareScreen({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          kind: reminderKind.trim(),
+          kind: (reminderKind ?? "Watering").trim(),
           due_at: dueAt,
           plant_id: reminderPlant || null,
           note: reminderNote.trim() || null,
@@ -1772,98 +1790,98 @@ function CareScreen({
     <View>
       <View style={styles.careHero}>
         <View style={styles.careHeroIcon}><Text style={styles.careHeroEmoji}>🌿</Text></View>
-        <Text style={styles.eyebrow}>HEALTHY PLANTS START WITH GOOD ROUTINES</Text>
-        <Text style={styles.careHeroTitle}>Care schedule</Text>
-        <Text style={styles.bodyText}>Keep completed activities in your log and future plans in your reminders.</Text>
+        <Text style={styles.eyebrow}>{t("HEALTHY PLANTS START WITH GOOD ROUTINES")}</Text>
+        <Text style={styles.careHeroTitle}>{t("Care schedule")}</Text>
+        <Text style={styles.bodyText}>{t("Keep completed activities in your log and future plans in your reminders.")}</Text>
         <View style={styles.careStats}>
-          <View style={styles.careStat}><Text style={styles.careStatValue}>{careLogs.length}</Text><Text style={styles.careStatLabel}>Activities logged</Text></View>
-          <View style={styles.careStat}><Text style={styles.careStatValue}>{reminders.filter((reminder) => !reminder.completed).length}</Text><Text style={styles.careStatLabel}>Tasks to do</Text></View>
+          <View style={styles.careStat}><Text style={styles.careStatValue}>{careLogs.length}</Text><Text style={styles.careStatLabel}>{t("Activities logged")}</Text></View>
+          <View style={styles.careStat}><Text style={styles.careStatValue}>{reminders.filter((reminder) => !reminder.completed).length}</Text><Text style={styles.careStatLabel}>{t("Tasks to do")}</Text></View>
         </View>
       </View>
       <View style={styles.careFormCard}>
         <View style={styles.careFormHeading}>
           <View style={styles.careFormIcon}><Ionicons name="checkmark-done-outline" size={23} color={palette.green} /></View>
-          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>ALREADY DONE</Text><Text style={styles.careFormTitle}>Log completed care</Text><Text style={styles.careFormSubtitle}>Record an activity you have already done. This does not schedule a reminder.</Text></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>{t("ALREADY DONE")}</Text><Text style={styles.careFormTitle}>{t("Log completed care")}</Text><Text style={styles.careFormSubtitle}>{t("Record an activity you have already done. This does not schedule a reminder.")}</Text></View>
         </View>
-        <Field label="Completed activity" value={kind} onChangeText={setKind} />
+        <Field label={t("Completed activity")} value={kind} onChangeText={setKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
             <SelectDropdown
-              label="Plant"
+              label={t("Plant")}
               value={selectedPlant}
-              placeholder="All plants"
-              accessibilityLabel="Plant for completed care"
+              placeholder={t("All plants")}
+              accessibilityLabel={t("Plant for completed care")}
               options={[
-                { label: "All plants", value: "" },
+                { label: t("All plants"), value: "" },
                 ...plants.map((plant) => ({ label: plant.name, value: plant.id })),
               ]}
               onChange={setSelectedPlant}
             />
           </View>
         ) : null}
-        <Field label="Notes" value={note} onChangeText={setNote} multiline />
-        <PrimaryButton label={busy ? "Saving..." : "Record activity"} disabled={busy} onPress={() => void createCareLog()} />
+        <Field label={t("Notes")} value={note} onChangeText={setNote} multiline />
+        <PrimaryButton label={busy ? t("Saving...") : t("Record activity")} disabled={busy} onPress={() => void createCareLog()} />
       </View>
       <View style={styles.careFormCard}>
         <View style={styles.careFormHeading}>
           <View style={[styles.careFormIcon, styles.careReminderIcon]}><Ionicons name="calendar-outline" size={22} color="#7042a6" /></View>
-          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>PLAN AHEAD</Text><Text style={styles.careFormTitle}>Schedule future care</Text><Text style={styles.careFormSubtitle}>Choose a task and a future time. It appears in Upcoming tasks until completed.</Text></View>
+          <View style={styles.careFormHeadingCopy}><Text style={styles.eyebrow}>{t("PLAN AHEAD")}</Text><Text style={styles.careFormTitle}>{t("Schedule future care")}</Text><Text style={styles.careFormSubtitle}>{t("Choose a task and a future time. It appears in Upcoming tasks until completed.")}</Text></View>
         </View>
-        <Field label="Planned task" value={reminderKind} onChangeText={setReminderKind} />
+        <Field label={t("Planned task")} value={reminderKind ?? t("Watering")} onChangeText={setReminderKind} />
         {plants.length ? (
           <View style={styles.carePlantPicker}>
             <SelectDropdown
-              label="Plant"
+              label={t("Plant")}
               value={reminderPlant}
-              placeholder="All plants"
-              accessibilityLabel="Plant for scheduled care"
+              placeholder={t("All plants")}
+              accessibilityLabel={t("Plant for scheduled care")}
               options={[
-                { label: "All plants", value: "" },
+                { label: t("All plants"), value: "" },
                 ...plants.map((plant) => ({ label: plant.name, value: plant.id })),
               ]}
               onChange={setReminderPlant}
             />
           </View>
         ) : null}
-        <Field label="Reminder date and time (ISO 8601)" value={dueAt} onChangeText={setDueAt} />
-        <Text style={styles.careInputHint}>Example: 2026-12-17T09:00:00.000Z</Text>
-        <Field label="Notes (optional)" value={reminderNote} onChangeText={setReminderNote} multiline />
-        <PrimaryButton label={busy ? "Saving..." : "Schedule reminder"} disabled={busy} onPress={() => void createReminder()} />
+        <Field label={t("Reminder date and time (ISO 8601)")} value={dueAt} onChangeText={setDueAt} />
+        <Text style={styles.careInputHint}>{t("Example: 2026-12-17T09:00:00.000Z")}</Text>
+        <Field label={t("Notes (optional)")} value={reminderNote} onChangeText={setReminderNote} multiline />
+        <PrimaryButton label={busy ? t("Saving...") : t("Schedule reminder")} disabled={busy} onPress={() => void createReminder()} />
       </View>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>COMPLETED</Text><Text style={styles.careSectionTitle}>Activity log</Text></View><Text style={styles.careCount}>{careLogs.length}</Text></View>
+      {error ? <Text style={styles.errorText}>{errorText(error)}</Text> : null}
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>{t("COMPLETED")}</Text><Text style={styles.careSectionTitle}>{t("Activity log")}</Text></View><Text style={styles.careCount}>{careLogs.length}</Text></View>
       {careLogs.length ? careLogs.map((log) => (
         <View key={log.id} style={styles.careLogCard}>
           <View style={styles.careLogIcon}><Text style={styles.careLogLeaf}>🌱</Text></View>
           <View style={styles.careLogContent}>
             <View style={styles.careLogHeading}>
-              <Text style={styles.cardTitle}>{log.kind}</Text>
-              <Text style={styles.careLogDate}>{new Date(log.occurred_at).toLocaleDateString("en-US")}</Text>
+              <Text style={styles.cardTitle}>{t(log.kind)}</Text>
+              <Text style={styles.careLogDate}>{new Date(log.occurred_at).toLocaleDateString(locale())}</Text>
             </View>
-            <Text style={styles.careLogNote}>{log.note || "No notes"}</Text>
-            <Text style={styles.careLogTime}>{new Date(log.occurred_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</Text>
-            <SecondaryButton label="Delete log" onPress={() => {
+            <Text style={styles.careLogNote}>{log.note || t("No notes")}</Text>
+            <Text style={styles.careLogTime}>{new Date(log.occurred_at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</Text>
+            <SecondaryButton label={t("Delete log")} onPress={() => {
               void apiRequest(`/api/v1/care-logs/${encodeURIComponent(log.id)}`, token, { method: "DELETE" })
                 .then(onChanged)
                 .catch((reason: unknown) => setError(errorMessage(reason)));
             }} />
           </View>
         </View>
-      )) : <EmptyState text="No care activities yet." />}
-      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>SCHEDULED</Text><Text style={styles.careSectionTitle}>Upcoming tasks</Text></View><Text style={styles.careCount}>{reminders.filter((reminder) => !reminder.completed).length}</Text></View>
+      )) : <EmptyState text={t("No care activities yet.")} />}
+      <View style={styles.careSectionHeading}><View><Text style={styles.eyebrow}>{t("SCHEDULED")}</Text><Text style={styles.careSectionTitle}>{t("Upcoming tasks")}</Text></View><Text style={styles.careCount}>{reminders.filter((reminder) => !reminder.completed).length}</Text></View>
       {reminders.length ? reminders.map((reminder) => (
         <View key={reminder.id} style={[styles.careReminderCard, reminder.completed && styles.careReminderCompleted]}>
           <View style={styles.careReminderCardIcon}><Ionicons name="calendar-outline" size={20} color="#7042a6" /></View>
           <View style={styles.careReminderCardContent}>
             <View style={styles.careLogHeading}>
-              <Text style={styles.cardTitle}>{reminder.kind}</Text>
-              <Text style={[styles.careReminderBadge, reminder.completed && styles.careReminderBadgeDone]}>{reminder.completed ? "Completed" : "To do"}</Text>
+              <Text style={styles.cardTitle}>{t(reminder.kind)}</Text>
+              <Text style={[styles.careReminderBadge, reminder.completed && styles.careReminderBadgeDone]}>{reminder.completed ? t("Completed") : t("To do")}</Text>
             </View>
-            <Text style={styles.careLogTime}>{new Date(reminder.due_at).toLocaleString("en-US")}</Text>
+            <Text style={styles.careLogTime}>{new Date(reminder.due_at).toLocaleString(locale())}</Text>
             {reminder.note ? <Text style={styles.careLogNote}>{reminder.note}</Text> : null}
             <View style={styles.careReminderActions}>
               <SecondaryButton
-                label={reminder.completed ? "Mark as incomplete" : "Mark as complete"}
+                label={reminder.completed ? t("Mark as incomplete") : t("Mark as complete")}
                 onPress={() => {
                   void apiRequest(`/api/v1/reminders/${encodeURIComponent(reminder.id)}/complete`, token, {
                     method: "POST",
@@ -1874,7 +1892,7 @@ function CareScreen({
                     .catch((reason: unknown) => setError(errorMessage(reason)));
                 }}
               />
-              <SecondaryButton label="Delete" onPress={() => {
+              <SecondaryButton label={t("Delete")} onPress={() => {
                 void apiRequest(`/api/v1/reminders/${encodeURIComponent(reminder.id)}`, token, { method: "DELETE" })
                   .then(onChanged)
                   .catch((reason: unknown) => setError(errorMessage(reason)));
@@ -1882,7 +1900,7 @@ function CareScreen({
             </View>
           </View>
         </View>
-      )) : <EmptyState text="No reminders yet." />}
+      )) : <EmptyState text={t("No reminders yet.")} />}
     </View>
   );
 }
@@ -1899,18 +1917,18 @@ function NotificationsScreen({
   const [error, setError] = useState("");
   return (
     <View>
-      <Text style={styles.screenTitle}>Notifications</Text>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      <Text style={styles.screenTitle}>{t("Notifications")}</Text>
+      {error ? <Text style={styles.errorText}>{errorText(error)}</Text> : null}
       {notifications.map((item) => (
         <View key={item.id} style={styles.card}>
-          <Text style={styles.cardTitle}>{item.title || "Plant care reminder"}</Text>
-          <Text style={styles.bodyText}>{item.message || item.body || ""}</Text>
+          <Text style={styles.cardTitle}>{t(item.title || t("Plant care reminder"))}</Text>
+          <Text style={styles.bodyText}>{t(item.message || item.body || "")}</Text>
           <Text style={styles.hint}>
-            {item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}
+            {item.created_at ? new Date(item.created_at).toLocaleString(locale()) : ""}
           </Text>
           {!item.is_read ? (
             <SecondaryButton
-              label="Mark as read"
+              label={t("Mark as read")}
               onPress={() => {
                 void apiRequest(
                   `/api/v1/notifications/${encodeURIComponent(item.id)}/read`,
@@ -1922,11 +1940,11 @@ function NotificationsScreen({
               }}
             />
           ) : (
-            <Text style={styles.hint}>Read</Text>
+            <Text style={styles.hint}>{t("Read")}</Text>
           )}
         </View>
       ))}
-      {!notifications.length ? <EmptyState text="You don't have any notifications." /> : null}
+      {!notifications.length ? <EmptyState text={t("You don't have any notifications.")} /> : null}
     </View>
   );
 }
@@ -1965,26 +1983,26 @@ function AdminScreen({ token }: { token: string }) {
 
   return (
     <View>
-      <Text style={styles.screenTitle}>Administration</Text>
-      <SecondaryButton label="Refresh data" onPress={() => void loadAdmin()} />
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      <Text style={styles.screenTitle}>{t("Administration")}</Text>
+      <SecondaryButton label={t("Refresh data")} onPress={() => void loadAdmin()} />
+      {error ? <Text style={styles.errorText}>{errorText(error)}</Text> : null}
       <View style={styles.statGrid}>
-        <StatCard label="Users" value={users.length} />
-        <StatCard label="Diagnoses" value={scans.length} />
-        <StatCard label="Model versions" value={models.length} />
-        <StatCard label="Audit events" value={auditLogs.length} />
+        <StatCard label={t("Users")} value={users.length} />
+        <StatCard label={t("Diagnoses")} value={scans.length} />
+        <StatCard label={t("Model versions")} value={models.length} />
+        <StatCard label={t("Audit events")} value={auditLogs.length} />
       </View>
-      <SectionTitle title="Account management" />
+      <SectionTitle title={t("Account management")} />
       {users.map((account) => (
         <View key={account.id} style={styles.card}>
           <Text style={styles.cardTitle}>{account.name}</Text>
           <Text style={styles.bodyText}>{account.email}</Text>
           <Text style={styles.hint}>
-            {account.role} · {account.is_active ? "Active" : "Locked"}
+            {t(account.role)} · {account.is_active ? t("Active") : t("Locked")}
           </Text>
           {account.role !== "ADMIN" ? (
             <SecondaryButton
-              label={account.is_active ? "Lock account" : "Unlock account"}
+              label={account.is_active ? t("Lock account") : t("Unlock account")}
               onPress={() => {
                 void apiRequest(
                   `/api/v1/admin/users/${encodeURIComponent(account.id)}/lock`,
@@ -2002,11 +2020,12 @@ function AdminScreen({ token }: { token: string }) {
   );
 }
 
-function Guidance({item}: {item: ApiDiagnosis}) {
+function Guidance({item: raw}: {item: ApiDiagnosis}) {
+  const item = guidance(raw);
   return <>{[["Symptoms", item.symptoms], ["Possible cause", item.cause],
     ["Care guidance", item.recommendation], ["Prevention", item.prevention], ["Your notes", item.note]]
-    .map(([label, value]) => value ? <View key={label}><Text style={styles.sectionTitle}>{label}</Text>
-      <Text style={styles.bodyText}>{value}</Text></View> : null)}</>;
+    .map(([label, value]) => value ? <View key={label}><Text style={styles.sectionTitle}>{t(label)}</Text>
+      <Text style={styles.bodyText}>{label === "Your notes" ? value : t(value)}</Text></View> : null)}</>;
 }
 
 type PhotoKind = "thumb" | "original" | "plantCardPhoto" | "plantPhotoPreview";
@@ -2017,7 +2036,7 @@ async function fetchPhoto(path: string, token: string, signal: AbortSignal): Pro
   const response = await fetch(apiUrl(path), { headers, signal });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiError(body?.detail || "Photo unavailable", response.status);
+    throw new ApiError(body?.detail || t("Photo unavailable"), response.status);
   }
   const blob = await response.blob();
   try {
@@ -2057,12 +2076,12 @@ function SavedPhoto({id, token, kind = "original"}: {id: string; token: string; 
     return () => controller.abort();
   }, [path, token, attempt]);
   return <View style={[styles[kind], {overflow:"hidden", alignItems:"center", justifyContent:"center"}]}>
-    {error ? <Pressable accessibilityRole="button" accessibilityLabel={error + " Retry"}
+    {error ? <Pressable accessibilityRole="button" accessibilityLabel={errorText(error) + " " + t("Retry")}
         onPress={() => retry(n => n + 1)} hitSlop={6}>
       {small ? <Ionicons name="refresh-outline" size={22} color={palette.green} /> :
-        <Text style={styles.bodyText}>{error} Tap to retry.</Text>}
+        <Text style={styles.bodyText}>{errorText(error)} {t("Tap to retry.")}</Text>}
     </Pressable> : uri ?
-      <Image accessibilityLabel={plant ? "Plant photo" : "Saved leaf photo"} source={{uri}}
+      <Image accessibilityLabel={plant ? t("Plant photo") : t("Saved leaf photo")} source={{uri}}
         style={StyleSheet.absoluteFill} resizeMode={small ? "cover" : "contain"}
         onError={() => setError("Photo unavailable.")} />
       : <ActivityIndicator color={palette.green} />}
@@ -2074,9 +2093,9 @@ function DiagnosisCard({item, token}: {item: HistoryItem; token?: string}) {
   return <View style={[styles.card, styles.savedRow]}>
     {token && <SavedPhoto kind="thumb" id={item.id} token={token} />}
     <View style={{flex:1}}>
-      <Text style={styles.cardTitle}>{item.disease?.name || diagnosisStatus(item.status)}</Text>
-      <Text style={styles.bodyText}>{item.plant?.name || "No linked plant"} · {diagnosisStatus(item.status)}</Text>
-      <Text style={styles.hint}>{item.created_at ? new Date(item.created_at).toLocaleString("en-US") : ""}
+      <Text style={styles.cardTitle}>{diseaseText(item.disease) || diagnosisStatus(item.status)}</Text>
+      <Text style={styles.bodyText}>{t(item.plant?.name) || t("No linked plant")} · {diagnosisStatus(item.status)}</Text>
+      <Text style={styles.hint}>{item.created_at ? new Date(item.created_at).toLocaleString(locale()) : ""}
         {confidence != null ? ` · ${Math.round(confidence * 100)}%` : ""}</Text>
     </View>
     <Ionicons name="chevron-forward" color={palette.muted} size={17} />
@@ -2128,7 +2147,7 @@ function Field({
         {secureTextEntry && onTogglePassword ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={passwordVisible ? "Hide password" : "Show password"}
+            accessibilityLabel={passwordVisible ? t("Hide password") : t("Show password")}
             accessibilityState={{ selected: passwordVisible }}
             onPress={onTogglePassword}
             style={styles.passwordToggle}
@@ -2283,7 +2302,7 @@ function LoadingScreen({ label }: { label: string }) {
 }
 
 function tabTitle(tab: Tab) {
-  return tabs.find((item) => item.key === tab)?.label ?? "Smart Plant Care";
+  return tabs.find((item) => item.key === tab)?.label ?? t("Smart Plant Care");
 }
 
 function diagnosisStatus(status?: string) {
@@ -2296,7 +2315,7 @@ function diagnosisStatus(status?: string) {
     unknown_disease: "Unknown disease",
     poor_image_quality: "Poor image quality",
   };
-  return status ? labels[status] ?? status : "No diagnosis";
+  return status ? t(labels[status] ?? status) : t("No diagnosis");
 }
 
 function errorMessage(reason: unknown) {
@@ -2365,6 +2384,8 @@ const styles = StyleSheet.create({
   savedRow: {flexDirection:"row", alignItems:"center", gap:12},
   safeArea: { flex: 1, backgroundColor: palette.background },
   loadingScreen: { alignItems: "center", justifyContent: "center", padding: 24 },
+  languageSwitch: {flexDirection:"row", backgroundColor:palette.greenLight, padding:3,borderRadius:12, marginRight:4},
+  languageButton: {minWidth:38,minHeight:36, borderRadius:10,alignItems:"center",justifyContent:"center"},
   appHeader: {
     minHeight: 72,
     paddingHorizontal: 20,

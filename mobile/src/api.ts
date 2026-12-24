@@ -76,7 +76,7 @@ export type ApiDiagnosis = {
   };
   prediction?: {
     confidence: number;
-    top_predictions: Array<{ class: string; confidence: number }>;
+    top_predictions: Array<{ class: string; confidence: number; canonical_class_id?: string | null }>;
   } | null;
 };
 

@@ -26,3 +26,25 @@ def history_guidance(row):
         "recommendation": saved if saved and saved.isascii() else info["treatment"],
         "symptoms": info["symptoms"], "cause": info["conditions"], "prevention": info["prevention"],
     }
+
+
+CATALOG_VI = json.loads(Path(__file__).with_name("catalog.vi.json").read_text(encoding="utf-8"))
+PLANTS_VI = {row["plant"].casefold(): CATALOG_VI[key]["plant"] for key, row in CATALOG.items()}
+
+
+def plant_vi(name):
+    return PLANTS_VI.get((name or "").casefold(), name)
+
+
+def disease_vi(key, name, status=""):
+    if status == "unsupported_crop":
+        return "Loài chưa được hỗ trợ"
+    if status in {"unknown_disease", "uncertain"}:
+        return "Chưa xác định bệnh" if status == "unknown_disease" else "Chưa chắc chắn"
+    return CATALOG_VI.get(key, {}).get("name", name)
+
+
+def search_text(value):
+    import unicodedata
+    value = unicodedata.normalize("NFD", value.casefold().replace("đ", "d"))
+    return " ".join("".join(c for c in value if not unicodedata.combining(c)).split())
